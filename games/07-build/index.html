@@ -11,7 +11,7 @@
 
   <style>
     /* 指の動きがスクロールとして取られないように、動かす物すべてに touch-action: none を付ける */
-    html, body, #stage, #tray, .piece-plate, .piece, #heldLayer, .held-outer {
+    html, body, #stage, #tray, .piece-plate, .piece, #heldLayer {
       touch-action: none;
     }
     body {
@@ -366,8 +366,8 @@
       bottom: 0;
     }
 
-    /* ----- 持つ箱（つかんだ部品。ページのいちばん上に fixed で置く）-----
-       外の箱 ＝ 指の場所（transition なし）／中の箱 ＝ 浮く形（1.15倍・24px 上）／うしろに やわらかい影 */
+    /* ----- 持つ箱を作る場所（つかんだ部品。ページのいちばん上に fixed で置く）-----
+       持つ箱そのものの見た目は、共通の部品 kuruma-drag.js が持っている */
     #heldLayer {
       position: fixed;
       left: 0;
@@ -376,34 +376,6 @@
       bottom: 0;
       z-index: 2;                    /* 上の文字と同じ。指マーク（1）より手前、紙ふぶき（3）・大人用ボタン（4）より奥 */
       pointer-events: none;
-    }
-    .held-outer {
-      position: absolute;
-      left: 0;
-      top: 0;
-      will-change: transform;
-    }
-    .held-inner {
-      position: absolute;
-      left: 0;
-      top: 0;
-      width: 100%;
-      height: 100%;
-      transform-origin: 50% 50%;
-    }
-    .held-shadow {
-      position: absolute;
-      left: 6%;
-      right: 6%;
-      top: calc(100% + 10px);
-      height: 16px;
-      border-radius: 50%;
-      background: radial-gradient(closest-side, rgba(70, 45, 20, 0.3), rgba(70, 45, 20, 0));
-      opacity: 0;
-      transition: opacity 0.12s ease;
-    }
-    .held-inner.lifted .held-shadow {
-      opacity: 1;
     }
 
     /* ----- 指マーク：部品の台から、はめる場所まで「スーッと運ぶ」（1台目だけ）-----
@@ -482,13 +454,14 @@
   <!-- 持つ箱（つかんだ部品・戻る途中・すいこまれる途中の部品を、ここへ移す） -->
   <div id="heldLayer" aria-hidden="true"></div>
 
-  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 動き → 選ぶ仕組み の順に読み込む） -->
+  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 動き → 選ぶ仕組み → 指で動かす操作 の順に読み込む） -->
   <script src="../../shared/kuruma-sound.js"></script>
   <script src="../../shared/kuruma-bgm.js"></script>
   <script src="../../shared/kuruma-touch.js"></script>
   <script src="../../shared/kuruma-cars.js"></script>
   <script src="../../shared/kuruma-stage.js"></script>
   <script src="../../shared/kuruma-choice.js"></script>
+  <script src="../../shared/kuruma-drag.js"></script>
 
   <script>
     (function () {
@@ -826,416 +799,6 @@
         rm(car.el);
         RECTS[id] = out;
         return out;
-      }
-
-      // =====================================================
-      // 指で動かす操作の部品（くるまに しばられない形。あとで「くるまパズル」でも使えるように）
-      //   createDragger(オプション) が { add, remove, updateHome, handleDown, settle, cancel, isHolding } を返す。
-      //   ・つかむのは1本の指だけ（pointerId）。window で pointermove・pointerup・pointercancel を受け取る
-      //     （要素に指を固定する仕組みは使わない。絵が持つ箱へ移っても、受け取りが外れないように）
-      //   ・持つ箱は2層：外の箱 ＝ 指の場所（transition なし）、中の箱 ＝ 浮く形
-      //   ・つかんだときの「指とピースのずれ」を保って ついてくる。ピースは画面の外へ出ない
-      //   ・はなしたときの判定の順：さわっただけ → はまる → ちがう（枠の中）→ 外
-      //   ・item は ゲームの側の絵の入れ物 { data }。callbacks には data を渡す
-      // =====================================================
-      function createDragger(o) {
-        var items = [];
-        var held = null;           // { it, box, pointerId, dx, dy, sx, sy, t0, moved, near, vx, vy }
-        var frame = 0;
-
-        function setState(it, s) {
-          it.state = s;
-          it.itemEl.setAttribute("data-state", s);
-          it.plateEl.setAttribute("data-empty", s === "tray" ? "false" : "true");
-        }
-        // 絵を台のまん中に置く（台に入れ直すときにも使う）
-        function seat(it) {
-          var pw = parseFloat(it.plateEl.style.width) || it.home.width;
-          var ph = parseFloat(it.plateEl.style.height) || it.home.height;
-          it.itemEl.style.left = ((pw - it.home.width) / 2) + "px";
-          it.itemEl.style.top = ((ph - it.home.height) / 2) + "px";
-          if (it.itemEl.parentNode !== it.plateEl) it.plateEl.appendChild(it.itemEl);
-        }
-        function find(plateEl) {
-          for (var i = 0; i < items.length; i++) {
-            if (items[i].plateEl === plateEl) return items[i];
-          }
-          return null;
-        }
-        // さわった場所に当たる、台（つかめる四角）を さがす
-        function hit(x, y) {
-          for (var i = 0; i < items.length; i++) {
-            var r = items[i].plateEl.getBoundingClientRect();
-            if (r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return items[i];
-          }
-          return null;
-        }
-
-        // ----- 持つ箱を作る：絵を、作り直さずに ここへ移す。移す前の場所に置くので、見た目は動かない -----
-        function makeBox(it) {
-          var outer = div("held-outer");
-          var inner = div("held-inner");
-          var shadow = div("held-shadow");
-          outer.style.width = it.home.width + "px";
-          outer.style.height = it.home.height + "px";
-          outer.style.transform = "translate(" + it.home.left + "px," + it.home.top + "px)";
-          // 大きく見せている部品は、影も その大きさに合わせる
-          var z = it.data.zoom || 1;
-          shadow.style.width = (it.home.width * z * 0.88) + "px";
-          shadow.style.left = ((it.home.width - it.home.width * z * 0.88) / 2) + "px";
-          shadow.style.right = "auto";
-          shadow.style.top = (it.home.height * (1 + (z - 1) / 2) + 10) + "px";
-          inner.appendChild(shadow);
-          it.itemEl.style.left = "0px";
-          it.itemEl.style.top = "0px";
-          inner.appendChild(it.itemEl);
-          outer.appendChild(inner);
-          o.layer.appendChild(outer);
-          return { outer: outer, inner: inner, shadow: shadow };
-        }
-        // 0.12秒で、少し大きく・少し上へ浮く（動きを減らす設定でも、形は同じ。すぐ その形にする）
-        function lift(b) {
-          var tf = "translateY(" + (-o.lift.up) + "px) scale(" + o.lift.scale + ")";
-          if (o.reduced()) {
-            b.inner.style.transition = "none";
-            b.shadow.style.transition = "none";
-            b.inner.style.transform = tf;
-          } else {
-            b.inner.style.transition = "transform " + o.lift.time + "ms ease-out";
-            void b.inner.offsetWidth;
-            b.inner.style.transform = tf;
-          }
-          b.inner.classList.add("lifted");
-        }
-
-        // ----- 指の場所 → 見えているピースのまん中（はしで止める） -----
-        function visibleCenter(h, fx, fy) {
-          var W = window.innerWidth;
-          var H = window.innerHeight;
-          var halfH = h.it.home.height * (h.it.data.zoom || 1) * o.lift.scale / 2;
-          var vx = fx + h.dx;
-          var vy = fy + h.dy - o.lift.up;
-          vx = Math.max(o.edge, Math.min(vx, W - o.edge));
-          vy = Math.max(halfH, Math.min(vy, H - halfH));
-          return { x: vx, y: vy };
-        }
-        function writeBox() {
-          frame = 0;
-          if (!held) return;
-          var it = held.it;
-          held.box.outer.style.transform = "translate(" +
-            (held.vx - it.home.width / 2) + "px," + (held.vy + o.lift.up - it.home.height / 2) + "px)";
-        }
-        function flush() {
-          if (frame) {
-            cancelAnimationFrame(frame);
-            frame = 0;
-          }
-          writeBox();
-        }
-
-        // ----- 近づいたとき：いちばん近い空いた場所を、いつも1つだけ明るくする -----
-        function updateNear() {
-          var h = held;
-          var list = o.targets(h.it.data);
-          var best = null;
-          var bestD = Infinity;
-          var now = null;
-          var nowD = Infinity;
-          for (var i = 0; i < list.length; i++) {
-            var t = list[i];
-            var d = dist(h.vx, h.vy, t.center.x, t.center.y);
-            if (h.near && t.id === h.near.id) { now = t; nowD = d; }
-            if (d <= t.radius && d < bestD) { best = t; bestD = d; }
-          }
-          var next;
-          if (best) {
-            // もっと近い別の場所が R の中に入ったら、すぐ切りかえる
-            next = (now && nowD <= bestD) ? now : best;
-          } else if (now) {
-            // どの場所も R の外：いまの場所から R ＋ ゆとり をこえたら消す（境目で ちらつかない）
-            next = nowD <= now.radius + o.nearHyst ? now : null;
-          } else {
-            next = null;
-          }
-          var changed = (next ? next.id : null) !== (h.near ? h.near.id : null);
-          h.near = next;
-          if (changed) o.onNear(h.it.data, next);
-        }
-
-        // ----- つかむ -----
-        function grab(it, e) {
-          var b = makeBox(it);
-          var cx = it.home.left + it.home.width / 2;
-          var cy = it.home.top + it.home.height / 2;
-          held = {
-            it: it, box: b, pointerId: e.pointerId,
-            dx: cx - e.clientX, dy: cy - e.clientY,      // 指とピースのまん中の ずれ（ずれを保って ついてくる）
-            sx: e.clientX, sy: e.clientY, t0: Date.now(),
-            moved: false, near: null,
-            vx: cx, vy: cy - o.lift.up
-          };
-          setState(it, "held");
-          lift(b);
-          watch(true);
-          o.onGrab(it.data);
-        }
-
-        // ----- window で受け取る（持っているあいだだけ） -----
-        function onMove(e) {
-          if (!held || e.pointerId !== held.pointerId) return;
-          // マウスで、ボタンをもう はなしているとき（window の外ではなして、知らせが来なかった）は、静かに戻す
-          if (e.pointerType === "mouse" && e.buttons === 0) { cancel(); return; }
-          var h = held;
-          var p = visibleCenter(h, e.clientX, e.clientY);
-          h.vx = p.x;
-          h.vy = p.y;
-          if (!h.moved && dist(e.clientX, e.clientY, h.sx, h.sy) >= o.tapMove) h.moved = true;
-          if (!frame) frame = requestAnimationFrame(writeBox);   // 1コマに1回だけ書く
-          if (h.moved) updateNear();                            // 判定は、ドラッグが始まってから
-        }
-        function onUp(e) {
-          if (!held || e.pointerId !== held.pointerId) return;
-          if (e.pointerType === "mouse" && e.button !== 0) return;
-          release();
-        }
-        function onCancelEvent(e) {
-          if (held && e.pointerId === held.pointerId) cancel();
-        }
-        function onAnyCancel() { cancel(); }
-        function onVisibility() { if (document.hidden) cancel(); }
-        function watch(on) {
-          var m = on ? "addEventListener" : "removeEventListener";
-          window[m]("pointermove", onMove);
-          window[m]("pointerup", onUp);
-          window[m]("pointercancel", onCancelEvent);
-          window[m]("blur", onAnyCancel);
-          window[m]("pagehide", onAnyCancel);
-          document[m]("visibilitychange", onVisibility);
-        }
-
-        // ----- はなしたとき：さわっただけ → はまる → ちがう → 外 の順に調べる -----
-        function release() {
-          var h = held;
-          flush();
-          var it = h.it;
-          var data = it.data;
-          var tapLike = !h.moved && (Date.now() - h.t0) < o.tapTime;
-          var tg = null;
-          if (!tapLike && h.near) {
-            // 場所が まだ空いているか確かめる（ほかのピースが すいこまれていたら、はまらない）
-            var list = o.targets(data);
-            for (var i = 0; i < list.length; i++) {
-              if (list[i].id === h.near.id) tg = list[i];
-            }
-          }
-          watch(false);
-          held = null;
-          if (tapLike) {
-            startReturn(it, h.box, "tap");
-          } else if (tg) {
-            startSnap(it, h.box, tg);
-          } else {
-            if (h.near) o.onNear(data, null);
-            if (o.isMissZone(h.vx, h.vy)) o.onMiss(data);
-            else o.onOutside(data);
-            startReturn(it, h.box, "back");
-          }
-          o.onRelease(data);
-        }
-
-        // ----- 台へ戻る -----
-        function finishReturn(it) {
-          var back = it.back;
-          it.back = null;
-          clearTimeout(it.timer);
-          it.timer = null;
-          seat(it);                          // 絵を台へ戻してから、持つ箱を外す
-          if (back) rm(back.box.outer);
-          it.itemEl.style.opacity = "";
-          it.itemEl.style.transition = "";
-          setState(it, "tray");
-        }
-        function startReturn(it, b, style) {
-          clearTimeout(it.timer);
-          it.back = { box: b };
-          setState(it, "back");
-          var tapped = style === "tap";
-          if (o.reduced()) {
-            if (tapped) {                    // すぐ台に戻す。ぴょん はしない
-              finishReturn(it);
-              o.onTap(it.data);
-              return;
-            }
-            // その場で 0.15秒で ふわっと消え、台の上に 0.15秒で ふわっと出る（合わせて 0.3秒）
-            b.outer.style.transition = "opacity " + REDUCED_FADE + "ms linear";
-            b.outer.style.opacity = "0";
-            it.timer = setTimeout(function () {
-              finishReturn(it);
-              setState(it, "back");
-              it.itemEl.style.opacity = "0";
-              void it.itemEl.offsetWidth;
-              it.itemEl.style.transition = "opacity " + REDUCED_FADE + "ms linear";
-              it.itemEl.style.opacity = "1";
-              it.timer = setTimeout(function () {
-                it.timer = null;
-                it.itemEl.style.transition = "";
-                it.itemEl.style.opacity = "";
-                setState(it, "tray");
-              }, REDUCED_FADE);
-            }, REDUCED_FADE);
-            return;
-          }
-          var ms = tapped ? o.tapBack : o.returnTime;
-          var ease = tapped ? "ease-out" : "cubic-bezier(0.34, 1.4, 0.64, 1)";
-          b.shadow.style.opacity = "0";
-          b.outer.style.transition = "transform " + ms + "ms " + ease;
-          b.inner.style.transition = "transform " + ms + "ms " + ease;
-          void b.outer.offsetWidth;
-          b.outer.style.transform = "translate(" + it.home.left + "px," + it.home.top + "px)";
-          b.inner.style.transform = "translateY(0px) scale(1)";
-          it.timer = setTimeout(function () {
-            finishReturn(it);
-            if (tapped) o.onTap(it.data);
-          }, ms);
-        }
-
-        // ----- すいこまれる（ぴたっ） -----
-        function startSnap(it, b, tg) {
-          clearTimeout(it.timer);
-          setState(it, "snap");
-          it.snap = { box: b, target: tg };
-          o.onSnapStart(it.data, tg);        // ここで その場所を「すいこみ中」にして、候補から外す
-          if (o.reduced()) {
-            // 動かさない。0.15秒で ふわっと消えて、消えた時刻に くるまの部品を出す
-            b.outer.style.transition = "opacity " + REDUCED_FADE + "ms linear";
-            b.outer.style.opacity = "0";
-            it.timer = setTimeout(function () { finishSnap(it); }, REDUCED_FADE);
-            return;
-          }
-          var r = tg.rect;
-          var x = r.left + (r.width - it.home.width) / 2;
-          var y = r.top + (r.height - it.home.height) / 2;
-          var ease = "transform " + o.snapTime + "ms ease-out";
-          b.shadow.style.opacity = "0";
-          b.outer.style.transition = ease;
-          b.inner.style.transition = ease;
-          void b.outer.offsetWidth;
-          b.outer.style.transform = "translate(" + x + "px," + y + "px)";
-          b.inner.style.transform = "translateY(0px) scale(1)";
-          var zEl = it.data.zoomEl;          // 大きく見せていた小さい部品は、はめる場所と同じ本当の大きさに戻る
-          if (zEl && it.data.zoom !== 1) {
-            zEl.style.transition = ease;
-            zEl.style.transform = "scale(1)";
-          }
-          it.timer = setTimeout(function () { finishSnap(it); }, o.snapTime);
-        }
-        function finishSnap(it) {
-          clearTimeout(it.timer);
-          it.timer = null;
-          var s = it.snap;
-          if (!s) return;
-          it.snap = null;
-          rm(it.itemEl);                     // 持つ箱の絵を、ページから外す（台は からっぽで残る）
-          rm(s.box.outer);
-          setState(it, "placed");
-          o.onSnap(it.data, s.target);       // ここが「はまった時刻」
-        }
-
-        // ----- 取り消し：音なし・数えずに、静かに戻す -----
-        function cancel() {
-          if (!held) return;
-          if (o.reduced()) { quietNow(); return; }   // 動きを減らす設定：すぐ台に戻す
-          var h = held;
-          flush();
-          watch(false);
-          held = null;
-          if (h.near) o.onNear(h.it.data, null);
-          o.onCancel(h.it.data);
-          startReturn(h.it, h.box, "back");
-          o.onRelease(h.it.data);
-        }
-        // すぐ戻す（動きなし）
-        function quietNow() {
-          if (!held) return;
-          var h = held;
-          if (frame) {
-            cancelAnimationFrame(frame);
-            frame = 0;
-          }
-          watch(false);
-          held = null;
-          if (h.near) o.onNear(h.it.data, null);
-          var it = h.it;
-          clearTimeout(it.timer);
-          seat(it);
-          rm(h.box.outer);
-          setState(it, "tray");
-          o.onCancel(it.data);
-          o.onRelease(it.data);
-        }
-
-        // ----- 画面の大きさが変わったとき：動きなしで、すぐ そろえる（場面は進めない） -----
-        function settle() {
-          quietNow();
-          for (var i = 0; i < items.length; i++) {
-            var it = items[i];
-            if (it.state === "back") {
-              if (it.back && it.back.box) it.back.box.outer.style.transition = "none";
-              finishReturn(it);              // 戻る途中 → すぐ台へ（つかめない時間も終わり）
-            } else if (it.state === "snap") {
-              finishSnap(it);                // すいこみ中 → すぐ はめる
-            }
-          }
-        }
-
-        return {
-          // 台（つかめる四角）・運ぶ絵・台の中の置き場所 を登録する
-          add: function (plateEl, itemEl, home, data) {
-            var it = { plateEl: plateEl, itemEl: itemEl, home: home, data: data, state: "tray", timer: null, snap: null, back: null };
-            items.push(it);
-            setState(it, "tray");
-            seat(it);
-            return it;
-          },
-          remove: function (plateEl) {
-            var it = find(plateEl);
-            if (!it) return;
-            if (held && held.it === it) {
-              watch(false);
-              if (frame) { cancelAnimationFrame(frame); frame = 0; }
-              rm(held.box.outer);
-              held = null;
-            }
-            clearTimeout(it.timer);
-            if (it.snap) rm(it.snap.box.outer);
-            if (it.back) rm(it.back.box.outer);
-            items.splice(items.indexOf(it), 1);
-          },
-          updateHome: function (plateEl, home) {
-            var it = find(plateEl);
-            if (!it) return;
-            it.home = home;
-            if (it.state === "tray") seat(it);
-          },
-          // さわった瞬間に、ゲームの onTap から最初に渡す。台に当たれば true、当たらなければ false
-          handleDown: function (e) {
-            // 前の指のつづき（pointerup）が来なかったとき：どこをさわっても、すぐ戻す
-            // （2本目の指は、共通の部品の onTap で除かれているので、ここには来ない）
-            if (held && held.pointerId !== e.pointerId) quietNow();
-            var it = hit(e.clientX, e.clientY);
-            if (!it) return false;
-            if (held) return true;           // 同じ指の、重なった知らせ
-            if (it.state === "back") return true;     // 戻る途中の台：何も起きない
-            if (it.state !== "tray") return false;    // からっぽの台は、背景と同じ
-            if (!o.canGrab(it.data)) return false;
-            grab(it, e);
-            return true;
-          },
-          settle: settle,
-          cancel: cancel,
-          isHolding: function () { return !!held; }
-        };
       }
 
       // =====================================================
@@ -1896,8 +1459,10 @@
         setTimeout(function () { rm(ring); }, 900);   // 念のため
       }
 
-      drag = createDragger({
+      // 指で動かす操作は、共通の部品（kuruma-drag.js）を使う
+      drag = K.drag.create({
         layer: heldLayer,
+        reducedFade: REDUCED_FADE,
         edge: EDGE_SAFE,
         lift: { scale: LIFT_SCALE, up: LIFT_UP, time: LIFT_TIME },
         tapMove: TAP_MOVE,
