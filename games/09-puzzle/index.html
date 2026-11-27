@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホやタブレットでもちょうどいい大きさで表示するための設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>くるま ぱずる</title>
+
+  <!-- 全部のゲームで使う、共通の見た目（拡大を止める・大人用ボタン・指マーク・ぴょん・紙ふぶき） -->
+  <link rel="stylesheet" href="../../shared/kuruma-base.css">
+
+  <style>
+    /* 指の動きがスクロールとして取られないように、動かす物すべてに touch-action: none を付ける */
+    html, body, #stage, #tray, .pz-plate, .pz-item, #heldLayer {
+      touch-action: none;
+    }
+    body {
+      position: relative;            /* 背景・作業場・指マークは、この画面いっぱいの箱を基準に置く */
+      background: #fbf7e6;           /* かべの色（背景の絵が出るまでの、念のための色） */
+    }
+
+    /* =====================================================
+       背景：明るい子ども部屋の遊び場（止まった絵。光らせない・点滅させない）
+         --floor ＝ 床の上のはし、--base ＝ 幅木の高さ（どちらも JavaScript が、並べ方に合わせて書く）
+       かげは かべの前、置き場の敷物は 床の上に乗って見える
+       ===================================================== */
+    .scenery {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+      --floor: 62%;
+      --base: 12px;
+      background: linear-gradient(#fdfaee 0%, #fbf7e6 55%, #f8f1da 100%);
+      pointer-events: none;
+    }
+    /* 丸い窓（左はしに半分だけ）。大きさと場所は JavaScript が書く。かげと重なる画面では出さない */
+    .win {
+      position: absolute;
+      box-sizing: border-box;
+      border: 7px solid #e6c79c;
+      border-radius: 50%;
+      background: linear-gradient(160deg, #e8f6fe 0%, #d8eefb 45%, #cbe6f8 100%);
+      visibility: hidden;
+    }
+    .win::before {                   /* 窓の横の さん */
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 6px;
+      margin-top: -3px;
+      background: #e6c79c;
+    }
+    /* 幅木（かべと床の境） */
+    .baseboard {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(var(--floor) - var(--base));
+      height: var(--base);
+      box-sizing: border-box;
+      border-top: 2px solid #f9e9c8;
+      background: #f3dcb4;
+    }
+    /* 床：あたたかい黄色の板（板の線は うすく） */
+    .floor {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: var(--floor);
+      bottom: 0;
+      border-top: 3px solid #eec078;
+      background-color: #f8d08c;
+      background-image: repeating-linear-gradient(90deg,
+        rgba(238, 192, 120, 0) 0px, rgba(238, 192, 120, 0) 76px, #eec078 76px, #eec078 79px);
+      background-position: 24px 0;
+    }
+
+    /* =====================================================
+       上の文字「かげに はめよう」
+       広い画面：上から 30px、右上の2つのボタンを避けて左右に 160px ずつあける
+       せまい画面（560px より小さい）：ボタンの段より下（上から 92px）
+       入りきらないときは、JavaScript が文字を小さくして1行に収める
+       ===================================================== */
+    .message {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 30px;
+      padding: 0 160px;
+      font-size: clamp(18px, calc((100vw - 320px) / 12), 32px);
+      line-height: 1.3;
+      z-index: 2;
+    }
+    @media (max-width: 559.98px) {
+      .message {
+        top: 92px;
+        padding: 0 12px;
+        font-size: clamp(20px, 6vw, 32px);
+      }
+    }
+
+    /* 下のはしの あき（iPhone のホームバー）を測るための、見えない箱 */
+    #safeProbe {
+      position: fixed;
+      left: 0;
+      bottom: 0;
+      width: 0;
+      height: 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* =====================================================
+       作業場（#stage）。奥から順に：敷物（#mat）→ かげ（#slots）→ 置き場の台（#tray）
+         .pz-slot  … かげの箱（枠と同じ大きさ）。はまったら、くるまをこの中へ移し、走りさるときは箱ごと動かす
+           .pz-light … 近づいたときの、枠の外へにじむ光
+           .pz-kage  … 大きさの箱（310 × 220 を scale(ks)）。中に、1色にぬった くるまの絵
+         .pz-plate … 置き場の台（この四角が、つかめる四角）。枠と同じ大きさ
+           .pz-item  … 運ぶ絵（持つ箱へ移るのは、この箱ごと）
+             .pz-enter  … 入ってくる箱（左から走って台に入る）
+             .pz-hop    … はねる箱（ぴょん・えらんでね）
+             .pz-tilt   … 首をかしげる箱
+             .pz-frame  … 大きさの箱（310 × 220 を scale(ks)）
+             <svg>      … 図鑑のくるまの絵
+       ===================================================== */
+    #stage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 0;                    /* 作業場をひとまとめにして、指マーク（1）・持つ箱（2）より奥に置く */
+      overflow: hidden;              /* 右へ走りさるくるまで、横のスクロールが出ないように */
+      pointer-events: none;
+    }
+    #slots, #tray {
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+
+    /* ----- 置き場の敷物（明るい木の板。内がわに うすい段差の線） ----- */
+    #mat {
+      position: absolute;
+      box-sizing: border-box;
+      border: 3px solid #d9ae74;
+      border-radius: 30px;
+      background: linear-gradient(#f6dbab, #f2d3a0 30%, #efce98);
+      box-shadow: inset 0 0 0 5px #f4d7a6, inset 0 0 0 7px #e2bc83,
+        0 6px 0 #cfa269, 0 10px 14px rgba(120, 80, 30, 0.22);
+      transition: opacity 0.4s ease;
+    }
+
+    /* ----- 置き場の台。ふだんは台そのものは見せず、くるまの下の うすい影だけ ----- */
+    .pz-plate {
+      position: absolute;
+      border-radius: 18px;
+      background-color: rgba(255, 236, 160, 0);
+      box-shadow: 0 0 0 0 rgba(255, 216, 107, 0), 0 0 0 0 rgba(255, 216, 107, 0);
+      transition: box-shadow 0.3s ease, background-color 0.3s ease;
+    }
+    .pz-plate::before {              /* くるまの下の、うすい楕円の影 */
+      content: "";
+      position: absolute;
+      left: 5%;
+      right: 5%;
+      bottom: -5%;
+      height: 15%;
+      border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(140, 90, 35, 0.42), rgba(140, 90, 35, 0.3) 60%, rgba(140, 90, 35, 0));
+      transition: opacity 0.4s ease, transform 0.15s ease;
+    }
+    /* 持ち上げた・はまったあと：影が残って、少し小さくなる */
+    .pz-plate[data-empty="true"]::before {
+      transform: scale(0.76);
+    }
+    /* 敷物が消えているあいだ（走りさる・入ってくる）は、台の影も消す */
+    #stage.mat-off #mat,
+    #stage.mat-off .pz-plate::before {
+      opacity: 0;
+    }
+    /* そっと教える光：台が 0.8秒でやわらかく明るくなって、そのまま（くり返さない＝点滅しない） */
+    .pz-plate[data-glow="true"] {
+      background-color: rgba(255, 236, 160, 0.65);
+      box-shadow: 0 0 0 4px rgba(255, 216, 107, 0.95), 0 0 14px 9px rgba(255, 216, 107, 0.85);
+      transition: box-shadow 0.8s ease-out, background-color 0.8s ease-out;
+    }
+
+    /* ----- 運ぶ絵 ----- */
+    .pz-item {
+      position: absolute;
+      pointer-events: none;          /* 受け口は、台（.pz-plate）だけにする */
+    }
+    .pz-enter, .pz-hop, .pz-tilt {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+    }
+    .pz-tilt {
+      transform-origin: 50% 100%;
+    }
+    .pz-frame, .pz-kage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 310px;
+      height: 220px;
+      transform-origin: 0 0;
+    }
+    /* 図鑑の絵を、枠の下そろえに置く（横は JavaScript が style で書く）。
+       図鑑があとから足す .kuruma-car { top: 0 } に負けないように、セレクターを強くしてある */
+    .pz-frame .kuruma-car,
+    .pz-kage .kuruma-car {
+      top: auto;
+      bottom: 0;
+    }
+
+    /* ----- かげ ----- */
+    .pz-slot {
+      position: absolute;
+    }
+    .pz-slot > .pz-item {            /* はまったくるまは、光より手前 */
+      z-index: 2;
+    }
+    .pz-kage {
+      z-index: 1;
+      transition: opacity 0.3s ease;
+    }
+    /* かげ：図鑑の絵の色を、すべて1色（こい灰青）にぬりかえる。
+       fill="none"・stroke="none" の部品は そのまま（線だけの部品が ぬりつぶされないように） */
+    .kuruma-car.kage { fill: #3a3f4b; }
+    .kuruma-car.kage [fill]:not([fill="none"]) { fill: #3a3f4b; }
+    .kuruma-car.kage [stroke]:not([stroke="none"]) { stroke: #3a3f4b; }
+    /* くるまの本体でないもの（地面の影・ランプの光の輪・土の山）は出さない */
+    .kuruma-car.kage [data-part="shadow"],
+    .kuruma-car.kage [data-part="glow"],
+    .kuruma-car.kage [data-part="dirt"] { display: none; }
+    .kuruma-car.kage,
+    .kuruma-car.kage [fill],
+    .kuruma-car.kage [stroke] {
+      transition: fill 0.15s ease, stroke 0.15s ease;
+    }
+    /* 近づいたとき：かげの色が少し明るくなる */
+    .pz-slot[data-slot-state="near"] .kuruma-car.kage { fill: #5d6679; }
+    .pz-slot[data-slot-state="near"] .kuruma-car.kage [fill]:not([fill="none"]) { fill: #5d6679; }
+    .pz-slot[data-slot-state="near"] .kuruma-car.kage [stroke]:not([stroke="none"]) { stroke: #5d6679; }
+    /* はまったら、下のかげは 0.3秒で消す（仕事の動きで形がずれても、黒い影が残らないように） */
+    .pz-slot[data-slot-state="filled"] .pz-kage {
+      opacity: 0;
+    }
+    /* 近づいたとき：枠の外へ やわらかくにじむ、あたたかい黄色の光 */
+    .pz-light {
+      position: absolute;
+      left: -4px;
+      top: -4px;
+      right: -4px;
+      bottom: -4px;
+      z-index: 0;
+      border-radius: 42%;
+      background: rgba(255, 216, 107, 0.6);
+      box-shadow: 0 0 18px 15px rgba(255, 216, 107, 0.9);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .pz-slot[data-slot-state="near"] .pz-light {
+      opacity: 1;
+    }
+    /* 2回ちがったときの光（共通の部品の光を、このゲームでは 少し濃い黄色にする。壁がうすい色なので） */
+    .pz-slot .kuruma-glow {
+      background: radial-gradient(closest-side,
+        rgba(255, 216, 107, 1) 0%, rgba(255, 216, 107, 0.95) 70%, rgba(255, 216, 107, 0) 100%);
+    }
+
+    /* はまった場所に、うすい黄色の輪が ふわっと広がって消える（1回だけ） */
+    .fit-ring {
+      position: absolute;
+      box-sizing: border-box;
+      border: 4px solid rgba(255, 201, 70, 0.9);
+      border-radius: 36px;
+      box-shadow: 0 0 10px 3px rgba(255, 216, 107, 0.8);
+      pointer-events: none;
+      animation: ring-out 0.6s ease-out forwards;
+    }
+    @keyframes ring-out {
+      0%   { opacity: 0.9; transform: scale(1); }
+      100% { opacity: 0;   transform: scale(1.2); }
+    }
+
+    /* ----- 持つ箱を作る場所（持つ箱の見た目は、共通の部品 kuruma-drag.js が持っている） ----- */
+    #heldLayer {
+      position: fixed;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;                    /* 上の文字と同じ。指マーク（1）より手前、紙ふぶき（3）・大人用ボタン（4）より奥 */
+      pointer-events: none;
+    }
+
+    /* ----- 指マーク：置き場の くるまから、かげまで「スーッと運ぶ」（1組めだけ）-----
+       外の箱の不透明度は kuruma-base.css の .show に任せる。動かすのは、見えているあいだの中の <svg> だけ。
+       出るたびに、かならず 0秒（くるまの上）から始まる */
+    .finger-hint.carry svg {
+      animation: none;
+      transform-origin: 64% 100%;
+    }
+    .finger-hint.carry.show svg {
+      animation: carry 2.8s ease-in-out infinite;
+    }
+    @keyframes carry {
+      0%   { opacity: 0; transform: translate(0, 0) scale(1); }
+      14%  { opacity: 1; transform: translate(0, 0) scale(1); }                              /* 0.4秒：ふわっと出る */
+      25%  { opacity: 1; transform: translate(0, 0) scale(0.9); }                            /* 0.7秒：つかむ（少し小さく） */
+      71%  { opacity: 1; transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(0.9); }  /* 2.0秒：かげへ */
+      86%  { opacity: 1; transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(1); }    /* 2.4秒：はなす */
+      100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(1); }    /* 2.8秒：ふわっと消える */
+    }
+
+    /* 動きを減らす設定：ひとりでに動くところを止め、光はすぐ出す（指についてくる動きは そのまま） */
+    @media (prefers-reduced-motion: reduce) {
+      .finger-hint.carry.show svg { animation: none; }
+      .pz-plate,
+      .pz-plate[data-glow="true"],
+      .pz-light,
+      .kuruma-car.kage,
+      .kuruma-car.kage [fill],
+      .kuruma-car.kage [stroke] {
+        transition: none;
+      }
+      .pz-plate::before { transition: opacity 0.4s ease; }
+      .fit-ring { display: none; }
+    }
+  </style>
+</head>
+<body data-scene="play" data-hint="off" data-held="">
+
+  <!-- ===== 背景：子ども部屋（かべ・丸い窓・幅木・床） ===== -->
+  <div class="scenery" id="scenery" aria-hidden="true">
+    <div class="win" id="win"></div>
+    <div class="baseboard"></div>
+    <div class="floor"></div>
+  </div>
+
+  <div id="safeProbe" aria-hidden="true"></div>
+
+  <p class="kuruma-message message" id="message">かげに はめよう</p>
+
+  <!-- 大人用のボタン（どちらも2秒長押し）。トップ画面へ戻る・音を消す -->
+  <button class="adult-btn home-btn" id="homeBtn" type="button" aria-label="もどる（2びょう ながおし）">
+    <!-- おうちの形（三角の屋根、四角いかべ、まん中に戸） -->
+    <svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="#5a3d1e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M 6 11.5 L 6 23 L 20 23 L 20 11.5" fill="#fff3c4"/>
+        <path d="M 2.5 13 L 13 3.5 L 23.5 13"/>
+        <path d="M 10.5 23 L 10.5 17 L 15.5 17 L 15.5 23"/>
+      </g>
+    </svg>
+  </button>
+  <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
+
+  <!-- 作業場：敷物・かげ・置き場。かげと台の中身は JavaScript が作る -->
+  <div id="stage">
+    <div id="mat" aria-hidden="true"></div>
+    <div id="slots"></div>
+    <div id="tray"></div>
+  </div>
+
+  <!-- 持つ箱（つかんだくるま・戻る途中・すいこまれる途中のくるまを、ここへ移す） -->
+  <div id="heldLayer" aria-hidden="true"></div>
+
+  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 動き → 選ぶ仕組み → 指で動かす操作 の順に読み込む） -->
+  <script src="../../shared/kuruma-sound.js"></script>
+  <script src="../../shared/kuruma-bgm.js"></script>
+  <script src="../../shared/kuruma-touch.js"></script>
+  <script src="../../shared/kuruma-cars.js"></script>
+  <script src="../../shared/kuruma-stage.js"></script>
+  <script src="../../shared/kuruma-choice.js"></script>
+  <script src="../../shared/kuruma-drag.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var K = window.Kuruma;
+      var C = K.choice;
+
+      // =====================================================
+      // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは画面の px）
+      // =====================================================
+      var CAR_IDS = K.cars.list();   // 図鑑の全部の くるま（24台）
+
+      // 同じ組に入れない組み合わせ（かげの形が似ているもの・主な色がかぶるもの）。
+      // 3本目「このくるまなーんだ？」と同じ表
+      var NG_PAIRS = [
+        ["dump", "garbage"],
+        ["ambulance", "police"],
+        ["dump", "fire"],
+        ["garbage", "fire"],
+        ["garbage", "ambulance"],
+        ["crane", "shovel"],
+        ["bulldozer", "shovel"],
+        ["bulldozer", "crane"],
+        ["grader", "bulldozer"],
+        ["grader", "shovel"],
+        ["grader", "crane"],
+        ["roller", "mixer"],
+        ["bus", "dump"],
+        ["tractor", "garbage"],
+        ["doubledecker", "fire"],
+        ["bus", "doubledecker"],
+        ["grader", "tractor"],
+        ["roller", "bulldozer"],
+        ["tanker", "mixer"],
+        ["tanker", "dump"],
+        ["tow", "crane"],
+        ["taxi", "police"],
+        ["taxi", "sports"],
+        ["police", "sports"],
+        ["bus", "ambulance"],
+        ["tanker", "garbage"],
+        ["tanker", "fire"],
+        ["roller", "tractor"],
+        ["tow", "dump"],
+        ["tow", "bus"],
+        ["bus", "garbage"],
+        ["loader", "mixer"],
+        ["loader", "roller"],
+        ["mail", "fire"],
+        ["mail", "doubledecker"],
+        ["shirobai", "ambulance"],
+        ["shirobai", "police"],
+        ["loader", "bulldozer"],
+        ["loader", "shovel"],
+        ["loader", "tractor"],
+        ["loader", "grader"],
+        ["forklift", "loader"],
+        ["wingtruck", "garbage"],
+        ["wingtruck", "dump"],
+        ["wingtruck", "tanker"],
+        ["wingtruck", "fire"],
+        ["wingtruck", "bus"],
+        ["wingtruck", "mail"],
+        ["carrier", "tow"],
+        ["carrier", "fire"],
+        ["carrier", "wingtruck"],
+        ["carrier", "tanker"],
+        ["mail", "ambulance"],
+        ["mail", "bus"],
+        ["mail", "taxi"],
+        ["mail", "police"]
+      ];
+      // 7組め以降は、似た形の組も少し入れる。上の表のうち、形で見分けやすい この3組だけ
+      var SIMILAR_PAIRS = [
+        ["crane", "shovel"],
+        ["tanker", "mixer"],
+        ["grader", "tractor"]
+      ];
+      var SIMILAR_FROM = 6;      // 似た形の組を入れ始める組の番号（0 から数えて 6 ＝ 7組め）
+      var SEEN_SETS = 8;         // 「最近よく出たか」を数える組の数
+
+      // くるまの枠（かげ1つ・台1つの大きさ。これを ks 倍する）
+      var FRAME_W = 310;
+      var FRAME_H = 220;
+
+      // 画面の並べ方
+      var KS_MAX = 0.85;         // くるまの率の上限
+      var KS_MIN = 0.37;         // くるまの率の下限（これでも入らない画面では、もっと小さくする）
+      var KS_ROW_OK = 0.55;      // 横1列の率が これ以上なら、横1列にする
+      var EDGE_SAFE = 40;        // 左右のはしの あき（iPhone の「戻る」動きに かからないように）
+      var AREA_MAX = 960;        // 横に使う幅の上限
+      var BOTTOM_BASE = 24;      // 画面の下の あき（この上に、iPhone のホームバーぶんを足す）
+      var ADULT_BOTTOM = 76;     // 音を消しているときの大人用ボタン（64px）の下のはし
+      var HGAP_MIN = 8;          // 横のあき（最小・最大）
+      var HGAP_MAX = 48;
+      var LINE_GAP = 8;          // 2段のときの、段のあいだ
+      var VGAP_MIN = 16;         // かげと置き場のあいだ（最小・最大）
+      var VGAP_MAX = 96;
+
+      // 指で動かす操作
+      var LIFT_TIME = 120;       // つかんだとき、浮くのにかける時間
+      var LIFT_SCALE = 1.1;      // 浮いたときの大きさ
+      var LIFT_UP = 24;          // 浮いたとき、上へ上がる量
+      var SNAP_MIN = 56;         // 吸い寄せる半径の下限
+      var SNAP_K = 0.4;          // 吸い寄せる半径 ＝ 枠の横 × これ
+      var NEAR_HYST = 12;        // 明るいかげを消す境目の ゆとり
+      var SNAP_TIME = 180;       // すいこまれる時間
+      var RETURN_TIME = 650;     // ゆっくり元の台に戻る時間（首をかしげる 0.6秒より長く）
+      var TAP_BACK = 150;        // さわっただけのとき、台に戻る時間
+      var TAP_MOVE = 10;         // これ未満の動きなら「さわっただけ」
+      var TAP_TIME = 300;        // これ未満の時間なら「さわっただけ」
+      var REDUCED_FADE = 150;    // 動きを減らす設定：ふわっと消える・出る時間
+
+      // 場面の流れ
+      var WORK_AT = 400;         // はまってから、仕事を始めるまで
+      var CELEBRATE_AT = 900;    // 全部はまってから、「ピポピン♪」まで
+      var LEAVE_AT = 2400;       // 全部はまってから、走りさるまで
+      var LEAVE_STAGGER = 200;   // 走りさる くるまを、右から これだけずつ ずらす
+      var MIN_RUN_TIME = 300;    // 走りさる時間の下限
+      var MIN_STEP = 40;         // 1歩の長さの最低（走る時間の計算のもと）
+      var STEP_DIV = 6;          // 1歩の長さ ＝ 画面の横幅 ÷ これ
+      var REDUCED_LEAVE = 500;   // 動きを減らす設定：その場で ふわっと消える時間
+      var ENTER_TIME = 1200;     // 入ってくるくるまの移動の時間
+      var FADE_IN = 400;         // かげと敷物が ふわっと出る時間
+      var REDUCED_ENTER = 400;   // 動きを減らす設定：ふわっと出る時間
+      var REDUCED_ENTER_TOTAL = 500;
+      var NUDGE_TIME = 8000;     // 2組めから：さわらないでいると、そっと教えるまで（1組に1回）
+      var MIN_MSG_FONT = 12;     // 上の文字を縮めるときの下限
+      var HOME_URL = "../../index.html"; // トップ画面
+
+      // =====================================================
+      // ページの部品
+      // =====================================================
+      var body = document.body;
+      var message = document.getElementById("message");
+      var muteBtn = document.getElementById("muteBtn");
+      var homeBtn = document.getElementById("homeBtn");
+      var stage = document.getElementById("stage");
+      var mat = document.getElementById("mat");
+      var slotsLayer = document.getElementById("slots");
+      var tray = document.getElementById("tray");
+      var scenery = document.getElementById("scenery");
+      var win = document.getElementById("win");
+      var heldLayer = document.getElementById("heldLayer");
+      var safeProbe = document.getElementById("safeProbe");
+
+      // =====================================================
+      // いまの状態
+      // =====================================================
+      var scene = "play";          // いまの場面（play・done・leave・enter）
+      var token = 0;               // 組が変わるたびに増やす（古い予約を使わないため）
+      var cur = null;              // いまの組（buildSet が作る）
+      var L = null;                // いまの並べ方（画面の大きさから計算した値）
+      var setNo = 0;               // 何組めか（0 から。画面には出さない）
+      var misses = 0;              // 「ちがう」の数（画面には出さない）
+      var hintTarget = null;       // そっと教える光が出ているくるま（いつも1台だけ）
+      var hintReason = "off";      // 光る理由：miss（2回ちがう）・idle（しばらく動かさない）
+      var idleUsed = false;        // 8秒の光を、この組で もう使ったか
+      var fingerDone = false;      // 1組めで、どれかが はまったか（はまったら指マークは二度と出さない）
+      var idleTimer = null;
+      var settling = false;        // 画面の大きさが変わって、すぐ はめているあいだ
+      var lastPlaced = null;       // 最後に はまったくるま
+      var finger = null;           // 指マーク（1組めだけ）
+      var deck = null;
+      var drag = null;
+
+      // 動きを減らす設定か（そのときどきで調べる）
+      function reduced() {
+        return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      }
+      // 決まった時間のあとに関数を呼ぶ（組が変わっていたら呼ばない）
+      function later(ms, fn) {
+        var t = token;
+        return setTimeout(function () { if (t === token) fn(); }, ms);
+      }
+      function div(cls) {
+        var d = document.createElement("div");
+        if (cls) d.className = cls;
+        return d;
+      }
+      function rm(node) {
+        if (node && node.parentNode) node.parentNode.removeChild(node);
+      }
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(v, max));
+      }
+      // 下のはしの あき：24px ＋ iPhone のホームバーぶん（env の値を、見えない箱で測る）
+      function bottomGap() {
+        var v = parseFloat(window.getComputedStyle(safeProbe).paddingBottom);
+        return BOTTOM_BASE + (isFinite(v) ? v : 0);
+      }
+      function topGap() {
+        return Math.max(message.getBoundingClientRect().bottom, ADULT_BOTTOM) + 8;
+      }
+      // 場面を <body> に書く（テストの台本が場面を待てるように）
+      function setScene(value) {
+        scene = value;
+        body.setAttribute("data-scene", value);
+      }
+      function allPlaced() {
+        if (!cur || !cur.cars.length) return false;
+        for (var i = 0; i < cur.cars.length; i++) {
+          if (!cur.cars[i].placed) return false;
+        }
+        return true;
+      }
+
+      // =====================================================
+      // 出題器：1組ぶんの くるまと並びを決める
+      //   createDeck(rand).next() が { cars: [かげの順の名前], tray: [下の順の名前] } を返す。
+      //   1〜3組めは2台、4組め以降は3台。1組めは ミキサーしゃ と クレーンしゃ。
+      //   2組めからは、主役の1台を「前の組に出ていない くるまのうち、出た回数がいちばん少ない1台」にして、
+      //   のこりは共通の部品 pick() で選ぶ（どの2台も NG_PAIRS にならない）。
+      //   7組め以降は、似た形の3組も入る（続けては出さない）。
+      //   乱数は、すべて引数の rand を通す（決まった並びを渡せば、同じ結果になる）
+      // =====================================================
+      function isNg(a, b) {
+        for (var i = 0; i < NG_PAIRS.length; i++) {
+          var p = NG_PAIRS[i];
+          if ((p[0] === a && p[1] === b) || (p[0] === b && p[1] === a)) return true;
+        }
+        return false;
+      }
+      function partnerOf(id) {
+        for (var i = 0; i < SIMILAR_PAIRS.length; i++) {
+          if (SIMILAR_PAIRS[i][0] === id) return SIMILAR_PAIRS[i][1];
+          if (SIMILAR_PAIRS[i][1] === id) return SIMILAR_PAIRS[i][0];
+        }
+        return null;
+      }
+      function createDeck(rand) {
+        var r = typeof rand === "function" ? rand : Math.random;
+        var counts = {};           // くるまごとの、これまでに出た回数
+        var recent = [];           // 最近の組のくるま
+        var prev = null;           // 前の組のくるま
+        var prevSimilar = false;   // 前の組が「似た形の組」だったか
+        var made = 0;              // 作った組の数
+        var i;
+        for (i = 0; i < CAR_IDS.length; i++) counts[CAR_IDS[i]] = 0;
+
+        function inPrev(id) {
+          return !!prev && prev.indexOf(id) >= 0;
+        }
+        // 前の組に出ていない くるまを、出た回数の少ない順に（同じ回数なら、まぜた順）
+        function fresh() {
+          var list = [];
+          for (var k = 0; k < CAR_IDS.length; k++) {
+            if (!inPrev(CAR_IDS[k])) list.push(CAR_IDS[k]);
+          }
+          list = C.shuffle(list, r);
+          list.sort(function (a, b) { return counts[a] - counts[b]; });
+          return list;
+        }
+        function seenCounts() {
+          var s = {};
+          for (var a = 0; a < recent.length; a++) {
+            for (var b = 0; b < recent[a].length; b++) s[recent[a][b]] = (s[recent[a][b]] || 0) + 1;
+          }
+          return s;
+        }
+        // 似た形の組：主役 ＋ 相手 ＋ どちらとも似ていない1台。作れなければ null
+        function similarSet(lead, list) {
+          var other = partnerOf(lead);
+          if (!other || inPrev(other)) return null;
+          for (var k = 0; k < list.length; k++) {
+            var id = list[k];
+            if (id !== lead && id !== other && !isNg(lead, id) && !isNg(other, id)) return [lead, other, id];
+          }
+          return null;
+        }
+        // ふつうの組：主役と組にして、n 台を選ぶ。作れなければ null
+        function normalSet(lead, list, n) {
+          var set = C.pick(lead, list, NG_PAIRS, n, prev, r, seenCounts());
+          if (!set) set = C.pick(lead, CAR_IDS, NG_PAIRS, n, prev, r, seenCounts());   // ふつうは起きない（念のため）
+          return set;
+        }
+
+        return {
+          next: function () {
+            var set = null;
+            var similar = false;
+            if (made === 0) {
+              set = ["mixer", "crane"];
+            } else {
+              var n = made < 3 ? 2 : 3;
+              var list = fresh();
+              for (var t = 0; t < list.length && !set; t++) {
+                if (made >= SIMILAR_FROM && !prevSimilar) {
+                  set = similarSet(list[t], list);
+                  similar = !!set;
+                }
+                if (!set) set = normalSet(list[t], list, n);
+              }
+              if (!set) {
+                // ふつうは起きない（念のため）：入れない組の決まりをゆるめて作る
+                set = list.slice(0, n);
+              }
+            }
+            for (var k = 0; k < set.length; k++) counts[set[k]]++;
+            recent.push(set.slice());
+            if (recent.length > SEEN_SETS) recent.shift();
+            prev = set.slice();
+            prevSimilar = similar;
+            made++;
+
+            // かげの順は まぜる。下のくるまは、どの1台も、自分のかげと同じ番号の場所に置かない
+            var cars = C.shuffle(set, r);
+            var order = cars.length === 2 ? [1, 0] : (r() < 0.5 ? [1, 2, 0] : [2, 0, 1]);
+            var below = [];
+            for (var m = 0; m < order.length; m++) below.push(cars[order[m]]);
+            return { cars: cars, tray: below };
+          }
+        };
+      }
+
+      // =====================================================
+      // 並べ方の計算（画面の部品にさわらない。数だけを返す）
+      //   n：くるまの数（2か3）、W・H：画面、top・bottom：上と下の あき
+      //   形は2つ。row（横1列：かげ1段、置き場1段）と、two（3台だけ。かげ・置き場のそれぞれを、上1つ＋下2つ）
+      //   返すもの：{ shape, ks, fits, fw, fh, slots: [かげの四角], plates: [台の四角], mat, floorY, base, … }
+      //   fits は「率が下限（KS_MIN）以上で入ったか」。false のときは、下限より小さい率で画面に収める
+      //   四角は、画面の座標の { left, top, width, height }
+      // =====================================================
+      function fitsShape(shape, n, ks, aw, ah) {
+        var fw = FRAME_W * ks;
+        var fh = FRAME_H * ks;
+        var cols = shape === "two" ? 2 : n;
+        var groupW = cols * fw + (cols - 1) * HGAP_MIN;
+        var groupH = shape === "two" ? 2 * fh + LINE_GAP : fh;
+        return groupW <= aw + 0.001 && 2 * groupH + VGAP_MIN <= ah + 0.001;
+      }
+      // その形で入る、いちばん大きい率（0.01 きざみ）。下限でも入らなければ 0
+      function bestKs(shape, n, aw, ah) {
+        for (var k = Math.round(KS_MAX * 100); k >= Math.round(KS_MIN * 100); k--) {
+          if (fitsShape(shape, n, k / 100, aw, ah)) return k / 100;
+        }
+        return 0;
+      }
+      // 下限でも入らないとき用：下限より小さくしてでも、横と縦の両方に入る率（0.001 きざみで切り捨て）
+      function squeezeKs(shape, n, aw, ah) {
+        var cols = shape === "two" ? 2 : n;
+        var lines = shape === "two" ? 2 : 1;                        // かげ・置き場の、それぞれの段の数
+        var byW = (aw - (cols - 1) * HGAP_MIN) / (cols * FRAME_W);
+        var byH = (ah - VGAP_MIN - 2 * (lines - 1) * LINE_GAP) / (2 * lines * FRAME_H);
+        var k = Math.floor(Math.min(KS_MAX, byW, byH) * 1000) / 1000;
+        return Math.max(0.01, k);                                   // 0 やマイナスにはしない
+      }
+      function computeLayout(n, W, H, top, bottom) {
+        var aw = Math.min(W - EDGE_SAFE * 2, AREA_MAX);
+        var ah = H - top - bottom;
+        var shape = "row";
+        var ks = bestKs("row", n, aw, ah);
+        if (ks < KS_ROW_OK && n === 3) {
+          var two = bestKs("two", n, aw, ah);
+          if (two > ks) {
+            shape = "two";
+            ks = two;
+          }
+        }
+        var fits = ks > 0;
+        if (!fits) {
+          // どの形も下限では入らないとき（とても低い・せまい画面）：画面の外に出ないことを優先して、率を下げる。
+          // 形は、大きく入るほう（横に3台入る幅があれば、横1列になる）
+          shape = "row";
+          ks = squeezeKs("row", n, aw, ah);
+          if (n === 3) {
+            var small = squeezeKs("two", n, aw, ah);
+            if (small > ks) {
+              shape = "two";
+              ks = small;
+            }
+          }
+        }
+
+        var fw = FRAME_W * ks;
+        var fh = FRAME_H * ks;
+        var cols = shape === "two" ? 2 : n;
+        var hgap = clamp((aw - cols * fw) / (cols - 1), HGAP_MIN, HGAP_MAX);
+        var groupW = cols * fw + (cols - 1) * hgap;
+        var groupH = shape === "two" ? 2 * fh + LINE_GAP : fh;
+        var vgap = clamp(ah - 2 * groupH, VGAP_MIN, VGAP_MAX);   // 余ったら広げて、全体をまん中に置く
+        var y0 = top + Math.max(0, (ah - 2 * groupH - vgap) / 2);
+        var x0 = (W - groupW) / 2;
+
+        function group(y) {
+          var out = [];
+          for (var i = 0; i < n; i++) {
+            var left = x0 + i * (fw + hgap);
+            var t = y;
+            if (shape === "two") {        // 番号は 上 0・左下 1・右下 2
+              left = i === 0 ? x0 + (groupW - fw) / 2 : x0 + (i - 1) * (fw + hgap);
+              t = i === 0 ? y : y + fh + LINE_GAP;
+            }
+            out.push({ left: left, top: t, width: fw, height: fh });
+          }
+          return out;
+        }
+        var trayTop = y0 + groupH + vgap;
+
+        // 敷物：置き場の まわりに広げる
+        var padX = clamp(x0 - 12, 6, 28);
+        var padTop = clamp(vgap * 0.4, 6, 14);
+        var padBottom = clamp(bottom - 10, 6, 14);
+        var matRect = {
+          left: x0 - padX, top: trayTop - padTop,
+          width: groupW + padX * 2, height: groupH + padTop + padBottom
+        };
+        // 床の上のはし：かげの下のはしより下、敷物の上のはしより上（かげは かべの前、敷物は床の上）
+        var shadowsBottom = y0 + groupH;
+        var gap = matRect.top - shadowsBottom;
+        var floorY = matRect.top - clamp(gap * 0.6, Math.min(gap, 6), 44);
+        var base = clamp(floorY - shadowsBottom + 4, 6, 14);
+
+        return {
+          n: n, W: W, H: H, top: top, bottom: bottom, shape: shape, ks: ks, fits: fits,
+          fw: fw, fh: fh, hgap: hgap, vgap: vgap,
+          slots: group(y0), plates: group(trayTop), mat: matRect, floorY: floorY, base: base
+        };
+      }
+
+      // =====================================================
+      // 1組ぶんの、かげと くるまを作る
+      // =====================================================
+      function clearSet() {
+        if (!cur) return;
+        for (var i = 0; i < cur.cars.length; i++) drag.remove(cur.cars[i].plate);
+        while (tray.firstChild) tray.removeChild(tray.firstChild);
+        while (slotsLayer.firstChild) slotsLayer.removeChild(slotsLayer.firstChild);
+        cur = null;
+      }
+      // かげ1つ
+      function makeSlot(id, index) {
+        var art = K.cars.create(id);
+        art.el.classList.add("kage");
+        art.el.style.left = ((FRAME_W - art.width) / 2) + "px";    // 枠の横のまん中
+        var box = div("pz-slot");
+        box.setAttribute("data-index", String(index));
+        box.setAttribute("data-car", id);
+        box.setAttribute("data-slot-state", "empty");
+        var light = div("pz-light");
+        var kage = div("pz-kage");
+        kage.appendChild(art.el);
+        box.appendChild(light);
+        box.appendChild(kage);
+        return {
+          id: "slot" + index, carId: id, index: index, el: box, kage: kage, artWidth: art.width,
+          mover: K.stage.mover(box), fill: "empty", near: false, hint: false
+        };
+      }
+      // 置き場の くるま1台（台と、運ぶ絵）
+      function makeCar(id, index, slot) {
+        var art = K.cars.create(id);
+        art.el.style.left = ((FRAME_W - art.width) / 2) + "px";
+        var plate = div("pz-plate");          // 置き場の台（この四角が、つかめる四角）
+        plate.setAttribute("data-index", String(index));
+        plate.setAttribute("data-car", id);
+        plate.setAttribute("data-empty", "false");
+        plate.setAttribute("data-glow", "false");
+        var el = div("pz-item");              // 運ぶ絵（持つ箱へ移るのは、この箱ごと）
+        var enterEl = div("pz-enter");
+        var hopEl = div("pz-hop kuruma-hop");
+        var tiltEl = div("pz-tilt");
+        var frame = div("pz-frame");
+        frame.appendChild(art.el);
+        tiltEl.appendChild(frame);
+        hopEl.appendChild(tiltEl);
+        enterEl.appendChild(hopEl);
+        el.appendChild(enterEl);
+        plate.appendChild(el);
+        return {
+          id: id, index: index, slot: slot, art: art, plate: plate, el: el, enterEl: enterEl,
+          hopEl: hopEl, tiltEl: tiltEl, frame: frame,
+          hopper: K.stage.hopper(hopEl), mover: K.stage.mover(enterEl),
+          home: { left: 0, top: 0, width: 0, height: 0 }, placed: false
+        };
+      }
+      // 古い組を外して、新しい組を作る
+      function buildSet(q) {
+        clearSet();
+        token++;
+        cur = { question: q, cars: [], slots: [] };
+        var i;
+        for (i = 0; i < q.cars.length; i++) {
+          var s = makeSlot(q.cars[i], i);
+          cur.slots.push(s);
+          slotsLayer.appendChild(s.el);
+        }
+        for (i = 0; i < q.tray.length; i++) {
+          var car = makeCar(q.tray[i], i, cur.slots[q.cars.indexOf(q.tray[i])]);
+          cur.cars.push(car);
+          tray.appendChild(car.plate);
+          drag.add(car.plate, car.el, car.home, car);
+        }
+        misses = 0;
+        idleUsed = false;
+        lastPlaced = null;
+        setHint(null, "off");
+        body.setAttribute("data-held", "");
+      }
+
+      // =====================================================
+      // 画面の大きさから並べ方を計算して、書く
+      // =====================================================
+      function doLayout() {
+        L = computeLayout(cur.cars.length, window.innerWidth, window.innerHeight, topGap(), bottomGap());
+        applyLayout();
+      }
+      function setRect(el, r) {
+        el.style.left = r.left + "px";
+        el.style.top = r.top + "px";
+        el.style.width = r.width + "px";
+        el.style.height = r.height + "px";
+      }
+      function applyLayout() {
+        var g = L;
+        var scale = "scale(" + g.ks + ")";
+        var i;
+        scenery.style.setProperty("--floor", g.floorY + "px");
+        scenery.style.setProperty("--base", g.base + "px");
+        setRect(mat, g.mat);
+        for (i = 0; i < cur.slots.length; i++) {
+          var s = cur.slots[i];
+          setRect(s.el, g.slots[i]);
+          s.kage.style.transform = scale;
+        }
+        for (i = 0; i < cur.cars.length; i++) {
+          var car = cur.cars[i];
+          var r = g.plates[i];
+          setRect(car.plate, r);
+          car.el.style.width = g.fw + "px";
+          car.el.style.height = g.fh + "px";
+          car.frame.style.transform = scale;      // かげと同じ率（はまったとき、ぴったり重なる）
+          car.home = { left: r.left, top: r.top, width: r.width, height: r.height };
+          drag.updateHome(car.plate, car.home);
+        }
+        placeWindow(g);
+      }
+      // 丸い窓：かげの上に あきがあれば そこへ。なければ、かげの左の あきに小さく。入らなければ出さない
+      function placeWindow(g) {
+        var minTop = Infinity;
+        var minLeft = Infinity;
+        for (var i = 0; i < g.slots.length; i++) {
+          minTop = Math.min(minTop, g.slots[i].top);
+          minLeft = Math.min(minLeft, g.slots[i].left);
+        }
+        var room = minTop - g.top;
+        var d;
+        var cy;
+        if (room >= 70) {
+          d = Math.min(room - 8, 150, g.W * 0.34);
+          cy = g.top + room / 2;
+        } else {
+          d = Math.min((minLeft - 10) * 2, 110);
+          cy = Math.max(g.top + d / 2, minTop + g.fh * 0.35);
+        }
+        if (d < 56 || cy + d / 2 > g.floorY - g.base - 4) {
+          win.style.visibility = "hidden";
+          return;
+        }
+        win.style.visibility = "visible";
+        win.style.width = d + "px";
+        win.style.height = d + "px";
+        win.style.left = (-d / 2) + "px";
+        win.style.top = (cy - d / 2) + "px";
+      }
+
+      // かげの見た目（明るさ・印）を、状態から書く
+      function refreshSlot(s) {
+        var open = s.fill === "empty";
+        var st = !open ? s.fill : (s.near ? "near" : (s.hint ? "hint" : "empty"));
+        s.el.setAttribute("data-slot-state", st);
+        if (open && s.hint) C.glow(s.kage, s.artWidth);   // 付いていれば何もしない（点滅しない）
+        else C.clearGlow(s.kage);
+      }
+      function inRect(x, y, r) {
+        return x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height;
+      }
+
+      // =====================================================
+      // そっと教える光（光っているのは、いつも1台だけ）
+      //   光を付ける・消すのは、この関数だけ。置き場の台と、そのくるまのかげが ふわっと明るくなって、そのまま
+      // =====================================================
+      function setHint(car, reason) {
+        if (car && hintTarget === car) {
+          hintReason = reason;
+          return;
+        }
+        if (hintTarget) {
+          hintTarget.plate.setAttribute("data-glow", "false");
+          hintTarget.slot.hint = false;
+          refreshSlot(hintTarget.slot);
+        }
+        hintTarget = car;
+        hintReason = car ? reason : "off";
+        if (car) {
+          car.plate.setAttribute("data-glow", "true");
+          car.slot.hint = true;
+          refreshSlot(car.slot);
+        }
+        body.setAttribute("data-hint", car ? "glow" : "off");
+      }
+
+      // しばらく動かさない：2組めから、8秒たったら、残りの先頭の1台を光らせる（1組に1回だけ）
+      function stopIdle() {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      function restartIdle() {
+        stopIdle();
+        if (setNo === 0 || idleUsed || scene !== "play" || (drag && drag.isHolding())) return;
+        idleTimer = setTimeout(fireIdle, NUDGE_TIME);
+      }
+      function fireIdle() {
+        idleTimer = null;
+        if (scene !== "play" || idleUsed || !cur || drag.isHolding()) return;
+        idleUsed = true;                        // 2回ちがった光が出ていても、この1回は使ったことにする
+        if (hintReason === "miss") return;
+        for (var i = 0; i < cur.cars.length; i++) {
+          var car = cur.cars[i];
+          if (!car.placed && car.el.getAttribute("data-state") !== "snap") {
+            setHint(car, "idle");
+            return;
+          }
+        }
+      }
+
+      // =====================================================
+      // 指マーク（1組めだけ）：置き場の先頭のくるまから、そのかげまで「スーッと運ぶ」
+      // =====================================================
+      var hintTimer = K.touch.hintTimer(function () {
+        // 5秒さわらなかったら、また出す（2回ちがった光が出ているあいだは、出さない）
+        if (scene !== "play" || !cur || drag.isHolding()) return;
+        if (hintReason === "miss") return;
+        showFinger();
+      });
+      // 出発（台のまん中）と行き先（かげのまん中）の両方で、上の文字・ボタンに重ならないようにする
+      function placeFinger() {
+        if (!finger || !cur || setNo !== 0 || fingerDone || !L) return;
+        var from = L.plates[0];
+        var to = L.slots[cur.cars[0].slot.index];
+        var sx = from.left + from.width / 2;
+        var sy = from.top + from.height / 2;
+        var tx = to.left + to.width / 2;
+        var ty = to.top + to.height / 2;
+        var avoid = [message, homeBtn, muteBtn];
+        var f1 = K.touch.hintFit(sx, sy, avoid);
+        var f2 = K.touch.hintFit(tx, ty, avoid);
+        var scale = Math.min(f1.scale, f2.scale);
+        var drop = Math.max(f1.drop, f2.drop);
+        finger.style.setProperty("--hs", scale);
+        finger.style.setProperty("--dx", (tx - sx) + "px");
+        finger.style.setProperty("--dy", (ty - sy) + "px");
+        finger.style.left = (sx - K.touch.HINT_TIP_X * scale) + "px";
+        finger.style.top = (sy - K.touch.HINT_HEIGHT * scale + drop) + "px";
+      }
+      function showFinger() {
+        if (!finger || fingerDone || setNo !== 0 || !cur || cur.cars[0].placed) return;
+        placeFinger();
+        K.touch.showHint(finger);
+      }
+      function hideFinger() {
+        if (finger) K.touch.hideHint(finger);
+      }
+
+      // =====================================================
+      // ドラッグの部品を、ゲームにつなぐ
+      // =====================================================
+      function allHops() {
+        var list = [];
+        if (!cur) return list;
+        for (var i = 0; i < cur.cars.length; i++) list.push(cur.cars[i].hopEl);
+        return list;
+      }
+      // えらんでね：まだ台にあるくるまが、並び順に小さくはねる（音なし。「ちがう」に数えない）
+      function nudgeCars() {
+        if (!cur) return;
+        var list = [];
+        for (var i = 0; i < cur.cars.length; i++) {
+          var car = cur.cars[i];
+          if (!car.placed && car.el.getAttribute("data-state") === "tray") {
+            car.hopEl.classList.remove("hop");
+            list.push(car.hopEl);
+          }
+        }
+        C.nudge(list);
+      }
+      // 画面のくるまが、みんな「ぴょん」
+      function hopAll() {
+        if (!cur) return;
+        C.stopNudge(allHops());
+        for (var i = 0; i < cur.cars.length; i++) cur.cars[i].hopper.hop();
+      }
+      // 首をかしげる印を外す
+      function stopTilt(car) {
+        clearTimeout(car.tiltEl._kurumaWrongTimer);
+        car.tiltEl.classList.remove("kuruma-wrong");
+      }
+      // はまった場所に、うすい黄色の輪（1回だけ）
+      function fitRing(slot) {
+        if (reduced()) return;
+        var ring = div("fit-ring");
+        setRect(ring, L.slots[slot.index]);
+        ring.addEventListener("animationend", function () { rm(ring); });
+        stage.appendChild(ring);
+        setTimeout(function () { rm(ring); }, 900);   // 念のため
+      }
+      // 仕事の動きと、仕事の音
+      function doWork(car) {
+        car.art.work();
+        car.art.sound();
+      }
+
+      drag = K.drag.create({
+        layer: heldLayer,
+        edge: EDGE_SAFE,
+        lift: { scale: LIFT_SCALE, up: LIFT_UP, time: LIFT_TIME },
+        tapMove: TAP_MOVE,
+        tapTime: TAP_TIME,
+        nearHyst: NEAR_HYST,
+        snapTime: SNAP_TIME,
+        returnTime: RETURN_TIME,
+        tapBack: TAP_BACK,
+        reducedFade: REDUCED_FADE,
+        clampWhole: true,                       // くるま全体が、画面の外に出ないように
+        reduced: reduced,
+        canGrab: function (car) { return scene === "play" && !car.placed; },
+        // はまるのは、自分のかげだけ（空いているときだけ）
+        targets: function (car) {
+          var s = car.slot;
+          if (s.fill !== "empty") return [];
+          var r = L.slots[s.index];
+          return [{
+            id: s.id, rect: r,
+            center: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+            radius: Math.max(SNAP_MIN, r.width * SNAP_K)
+          }];
+        },
+        // 「ちがう」になるのは、ほかの空いたかげの枠の中
+        isMissZone: function (x, y, car) {
+          for (var i = 0; i < cur.slots.length; i++) {
+            var s = cur.slots[i];
+            if (s !== car.slot && s.fill === "empty" && inRect(x, y, L.slots[i])) return true;
+          }
+          return false;
+        },
+        onGrab: function (car) {
+          hideFinger();                    // つかんだら、指マークは消える
+          hintTimer.stop();
+          stopIdle();
+          C.stopNudge(allHops());
+          car.hopEl.classList.remove("hop");
+          stopTilt(car);
+          body.setAttribute("data-held", car.id);
+          // 音は鳴らさない（目で返事がわかる）
+        },
+        onNear: function (car, target) {
+          car.slot.near = !!target;
+          refreshSlot(car.slot);
+        },
+        onSnapStart: function (car) {
+          // はなした瞬間に、そのかげを「すいこみ中」にする
+          car.slot.fill = "filling";
+          car.slot.near = false;
+          car.slot.hint = false;
+          refreshSlot(car.slot);
+        },
+        onSnap: function (car) {
+          // ここが「はまった時刻」：くるまを、かげの箱へ移す
+          var s = car.slot;
+          s.fill = "filled";
+          car.placed = true;
+          lastPlaced = car;
+          car.el.style.left = "0px";
+          car.el.style.top = "0px";
+          s.el.appendChild(car.el);
+          refreshSlot(s);
+          if (reduced() && !settling) {    // 動きを減らす設定：ふわっと出る
+            car.el.style.opacity = "0";
+            void car.el.offsetWidth;
+            car.el.style.transition = "opacity " + REDUCED_FADE + "ms linear";
+            car.el.style.opacity = "1";
+          }
+          if (setNo === 0) {
+            fingerDone = true;             // 操作がわかったので、指マークは二度と出さない
+            hideFinger();
+          }
+          setHint(null, "off");            // 光は消え、「ちがう」の数も 0 に戻る
+          misses = 0;
+          if (!settling) fitRing(s);       // 画面の大きさが変わったときは、古い座標に出さない
+          if (allPlaced()) {
+            if (!settling) startDone();    // 画面の大きさが変わったときは、並べ直したあとに始める
+          } else {
+            K.sound.playArrive();          // 「ピポッ♪」
+            later(WORK_AT, function () { doWork(car); });
+          }
+        },
+        onMiss: function (car) {
+          C.wrong(car.tiltEl);             // 首をかしげる（「ぽよん」も鳴る）
+          misses++;
+          if (misses >= C.HINT_AFTER) setHint(car, "miss");   // 2回ちがったら、最後にはなしたくるまを光らせる
+        },
+        onOutside: function () {},         // 外で はなす：音なし・数えない
+        onCancel: function () {},          // 取り消し：音なし・数えない
+        onTap: function (car) {
+          if (!reduced()) car.hopper.hop();  // さわっただけ：台に戻り着いてから、小さく ぴょん
+        },
+        onRelease: function () {
+          body.setAttribute("data-held", "");
+          restartIdle();                   // はなした・取り消した瞬間から 8秒を数え直す
+          hintTimer.restart();
+        }
+      });
+
+      // =====================================================
+      // 画面のどこかに指がふれた瞬間
+      // （大人用のボタンへのタッチと、2本目からの指は、共通の部品が はぶいてくれる）
+      // =====================================================
+      K.touch.onTap(function (e) {
+        // マウスは左ボタンだけ。ほかのボタンは、くるまでも背景でも 何もしない
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (scene === "play") {
+          if (drag.handleDown(e)) return;     // 置き場の台：つかむ（戻る途中の台は 何も起きない）
+          // 背景・はまったくるま・からっぽの台：えらんでね
+          hideFinger();
+          hintTimer.restart();
+          nudgeCars();
+          restartIdle();
+          return;
+        }
+        // done・leave・enter：つかめない。くるまが「ぴょん」として「プッ」
+        K.sound.playHorn();
+        hopAll();
+      });
+      document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      // =====================================================
+      // 全部はまった：仕事 → ピポピン♪ → 走りさる → 次の組が入ってくる（終わりはない）
+      // =====================================================
+      function startDone() {
+        if (scene !== "play" || !cur) return;
+        setScene("done");
+        stopIdle();
+        hintTimer.stop();
+        hideFinger();
+        setHint(null, "off");
+        if (lastPlaced) doWork(lastPlaced);        // 最後のくるまの仕事（「ピポッ♪」は鳴らさない）
+        later(CELEBRATE_AT, function () {
+          C.celebrate();                           // 「ピポピン♪」と紙ふぶき（動きを減らす設定では、紙は出ない）
+          if (!reduced()) hopAll();                // みんなで「ぴょん」
+        });
+        later(LEAVE_AT, leave);
+      }
+
+      // 走りさる：置き場が ふわっと消えて、右のくるまから順に、右の画面の外へ
+      function leave() {
+        if (!cur) return;
+        setScene("leave");
+        stage.classList.add("mat-off");
+        var total;
+        if (!reduced()) {
+          var order = cur.slots.slice().sort(function (a, b) {
+            return L.slots[b.index].left - L.slots[a.index].left;
+          });
+          var step = Math.max(MIN_STEP, window.innerWidth / STEP_DIV);
+          // 全部のくるまが、同じ距離を同じ時間で走る（右のくるまから先に出るので、追いついて重ならない）。
+          // 距離は、いちばん左のくるまが 画面の外に出きるまで
+          var leftmost = L.slots[order[order.length - 1].index].left;
+          var dx = Math.max(1, K.stage.exitX() - leftmost);
+          var time = Math.max(MIN_RUN_TIME, K.stage.timeFor(dx, step));
+          total = 0;
+          order.forEach(function (s, i) {
+            var wait = i * LEAVE_STAGGER;
+            total = Math.max(total, wait + time);
+            if (wait === 0) s.mover.moveTo(dx, time);       // タイヤが回る
+            else later(wait, function () { s.mover.moveTo(dx, time); });
+          });
+        } else {
+          // 動きを減らす設定：走らず、その場で ふわっと消える
+          total = REDUCED_LEAVE;
+          slotsLayer.style.transition = "opacity " + REDUCED_LEAVE + "ms ease";
+          slotsLayer.style.opacity = "0";
+        }
+        K.sound.playDrive(total / 1000);               // 「ブーーン」
+        later(total, startEnter);
+      }
+
+      // 次の組：かげと敷物が ふわっと出て、くるまが左の外から走って台に入る
+      function startEnter() {
+        setNo++;
+        slotsLayer.style.transition = "none";
+        slotsLayer.style.opacity = "0";
+        buildSet(deck.next());
+        setScene("enter");
+        doLayout();
+        var i;
+        if (!reduced()) {
+          // みんな同じだけ左へ ずらしてから走らせる（走っているあいだ、くるまどうしが重ならない）
+          var shift = 0;
+          for (i = 0; i < L.plates.length; i++) {
+            shift = Math.max(shift, L.plates[i].left + L.plates[i].width);
+          }
+          for (i = 0; i < cur.cars.length; i++) cur.cars[i].mover.moveTo(K.stage.enterX(shift), 0);
+          void stage.offsetWidth;
+          slotsLayer.style.transition = "opacity " + FADE_IN + "ms ease";
+          slotsLayer.style.opacity = "1";
+          stage.classList.remove("mat-off");
+          for (i = 0; i < cur.cars.length; i++) cur.cars[i].mover.moveTo(0, ENTER_TIME);
+          later(ENTER_TIME, toPlay);
+        } else {
+          // 動きを減らす設定：かげ・敷物・くるまが その場所に ふわっと出る
+          tray.style.transition = "none";
+          tray.style.opacity = "0";
+          void stage.offsetWidth;
+          slotsLayer.style.transition = "opacity " + REDUCED_ENTER + "ms ease";
+          slotsLayer.style.opacity = "1";
+          tray.style.transition = "opacity " + REDUCED_ENTER + "ms ease";
+          tray.style.opacity = "1";
+          stage.classList.remove("mat-off");
+          later(REDUCED_ENTER_TOTAL, toPlay);
+        }
+      }
+      function toPlay() {
+        if (!cur) return;
+        slotsLayer.style.transition = "";
+        slotsLayer.style.opacity = "";
+        tray.style.transition = "";
+        tray.style.opacity = "";
+        for (var i = 0; i < cur.cars.length; i++) {
+          cur.cars[i].enterEl.style.transition = "";
+          cur.cars[i].enterEl.style.transform = "";
+          cur.cars[i].enterEl.classList.remove("moving");
+        }
+        setScene("play");
+        K.sound.playArrive();                          // 止まったら「ピポッ♪」
+        // 入ってくるあいだに画面の大きさが変わっていたら、ここで並べ直す
+        if (L && (L.W !== window.innerWidth || L.H !== window.innerHeight)) doLayout();
+        restartIdle();
+      }
+
+      // =====================================================
+      // 画面の大きさ・回転が変わったとき（play のあいだだけ並べ直す）
+      //   ① 持つ箱にあるくるまを、動きなしで すぐ そろえる（持っている→静かに戻す／戻る途中→すぐ台／
+      //      すいこみ中→すぐ はめる）② 新しい大きさで並べ直す ③ 全部はまっていたら、ここで done を始める
+      //   done・leave・enter のあいだは書きかえず、play に戻った直後に合わせ直す
+      // =====================================================
+      function fitMessage() {            // 文字が1行に入る大きさに、小さくする（入るときは CSS の大きさのまま）
+        message.style.fontSize = "";
+        var cs = window.getComputedStyle(message);
+        var avail = message.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+        var range = document.createRange();
+        range.selectNodeContents(message);
+        var w = range.getBoundingClientRect().width;
+        if (avail > 0 && w > avail) {
+          message.style.fontSize = Math.max(MIN_MSG_FONT, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
+        }
+      }
+      function relayout() {
+        fitMessage();
+        if (!cur || scene !== "play" || !L) return;
+        if (L.W === window.innerWidth && L.H === window.innerHeight &&
+            Math.abs(L.top - topGap()) < 0.5 && Math.abs(L.bottom - bottomGap()) < 0.5) {
+          placeFinger();
+          return;
+        }
+        settling = true;
+        drag.settle();
+        settling = false;
+        doLayout();
+        placeFinger();
+        if (allPlaced()) startDone();
+      }
+      K.touch.onViewportChange(relayout);
+      window.addEventListener("load", relayout);
+
+      // =====================================================
+      // 大人用のボタン
+      // =====================================================
+      // 音を消す・出すを切りかえたら、ボタンの大きさ（52px ↔ 64px）が変わるので、指マークの場所を合わせ直す
+      K.touch.setupMuteButton(muteBtn, function () {
+        placeFinger();
+        setTimeout(placeFinger, 250);
+      });
+      K.touch.setupHomeButton(homeBtn, HOME_URL);
+
+      // =====================================================
+      // テスト用の口：ページの外から出題器・並べ方を調べられる。子どもが触る部分には使わない
+      // =====================================================
+      window.__puzzle = {
+        createDeck: createDeck,
+        NG_PAIRS: NG_PAIRS,
+        computeLayout: computeLayout,
+        state: function () {
+          return {
+            scene: scene, layout: L, setNo: setNo,
+            cars: cur ? cur.question.cars.slice() : [], tray: cur ? cur.question.tray.slice() : [],
+            misses: misses, hintReason: hintReason
+          };
+        }
+      };
+
+      // =====================================================
+      // 最初の準備：1組めは、もう並んでいる形で始める（入ってくる動きはしない）
+      // =====================================================
+      deck = createDeck(Math.random);
+      fitMessage();
+      buildSet(deck.next());
+      doLayout();
+      setScene("play");
+
+      // 指マーク：置き場のくるまから かげへ運ぶ動き。ページを開いたときは出ている
+      finger = K.touch.createHint();
+      finger.classList.add("carry");
+      document.body.appendChild(finger);
+      showFinger();
+    })();
+  </script>
+
+</body>
+</html>
