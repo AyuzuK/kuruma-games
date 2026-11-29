@@ -114,11 +114,11 @@
       overflow: visible;             /* アームの先は絵の枠より少し上に出るので、切らずに見せる */
     }
 
-    /* ===== ボタンを9つ並べる =====
+    /* ===== ボタンを10こ並べる =====
        並べ方は6つ（縦1列 col／横1列 row／2列 grid／3列 grid3／4列 grid4／5列 grid5）。どれにするかは、下の JavaScript が
        画面の大きさから「いちばん大きく見える並べ方」を選んで、この箱の data-layout に書く
        （ボタンのあいだは どれも 24px。とてもせまい画面の「ほそい形」だけ、列のあいだ 12px）。
-       9つ並べて入らないときは、9つとも同じ率（--k、0.3〜1）で縮める。率も JavaScript が入れる。
+       並べて入らないときは、全部を同じ率（--k、0.2〜1）で縮める。率も JavaScript が入れる。
        ボタンそのものの大きさ・ゆれ・沈み方は変えずに、外がわの箱（.slot-inner）を縮める */
     .games {
       display: flex;
@@ -429,8 +429,39 @@
       display: block;
     }
 
+    /* ===== 10本目「はしれ！ くるま」のボタン =====
+       作りは1〜9本目のボタンと同じ。ふちと下の影の色だけ、明るい空色にして見分けやすくする */
+    .game-button.run-button {
+      border-color: #3aa8dc;
+      box-shadow: 0 10px 0 #23759f;
+      animation-delay: -1.0s;        /* 1〜9本目のボタンと、ゆれる向きを少しずらす */
+      background: linear-gradient(#bfeafc 0%, #e8f8fd 100%);   /* ゲームと同じ うすい空 */
+    }
+    .game-button.run-button.pressed {
+      box-shadow: 0 2px 0 #23759f;
+    }
+    /* ボタンの中の道（ゲームと同じ灰色。上のふちは濃い灰色） */
+    .game-button .run-road {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 66px;
+      background: linear-gradient(#9298a8 0, #9298a8 4px, #c8ccd8 4px);
+    }
+    /* とんでいる黄色いくるまと、下のコーン（ゲームの絵をかんたんにしたもの）。
+       座標の枠は 横300 × 縦240（ボタンの中と同じ大きさ）。id は使わない */
+    .run-svg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 300px;
+      height: 240px;
+      display: block;
+    }
+
     /* ===== 画面の高さが 400px 以下のとき（スマホ横・低い画面）の「つめた形」=====
-       9つ並べると、ふだんの あきでは入らないので、縦の向きを詰める（JavaScript の fitButtons と同じ値）。
+       ボタンが多いので、ふだんの あきでは入らない。縦の向きを詰める（JavaScript の fitButtons と同じ値）。
        高さが 400px より高くても、ふだんの形で ボタンが小さくなりすぎる（率 0.3 未満）ときは、JavaScript が同じ形にする */
     body.compact {
       gap: 8px;
@@ -1198,6 +1229,48 @@
     </svg>
   </a>
   </div></div>
+
+  <div class="slot"><div class="slot-inner">
+  <!-- 「はしれ！ くるま」へのボタン。
+       ファイルをダブルクリックで開いたときも動くように、index.html まで書く -->
+  <a class="game-button run-button" data-name="はしれ！/くるま" id="top10-runGame" href="games/10-run/index.html" aria-label="はしれ くるま">
+    <div class="run-road"></div>
+    <!-- 道の上を ぴょんと とんでいる 黄色いダンプカーと、下のコーン。道には くるまの影。
+         この画面では動かさない。文字は入れない -->
+    <svg class="run-svg" viewBox="0 0 300 240" aria-hidden="true" focusable="false">
+      <!-- 道に残る影（くるまが浮いていることが分かる） -->
+      <ellipse cx="116" cy="196" rx="62" ry="8" fill="#46485a" opacity="0.3"/>
+      <!-- コーン -->
+      <g stroke="#c76a2c" stroke-width="4" stroke-linejoin="round">
+        <rect x="170" y="190" width="64" height="14" rx="7" fill="#ff9a4d"/>
+        <path d="M 183 195 L 195 138 Q 197 129 202 129 Q 207 129 209 138 L 221 195 Q 202 201 183 195 Z" fill="#ff9a4d"/>
+      </g>
+      <path d="M 190.5 161 Q 202 166 213.5 161 L 216.5 175 Q 202 181 187.5 175 Z" fill="#ffffff"/>
+      <!-- 黄色いダンプカー（右向き。前が少し上がっている） -->
+      <g transform="translate(46 -12) scale(0.6) rotate(-7 150 130)" stroke="#5a3d1e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="26" y="162" width="256" height="26" rx="8" fill="#8a8f96"/>
+        <path d="M 18 76 L 176 76 L 168 162 L 42 162 Z" fill="#c8ccd8"/>
+        <path d="M 66 98 L 70 140 M 102 98 L 104 140 M 138 98 L 138 140" fill="none" stroke="#9298a8" stroke-width="9"/>
+        <path d="M 184 168 L 184 82 Q 184 68 198 68 L 246 68 Q 258 68 262 80 L 280 124 Q 286 134 286 146 L 286 168 Z" fill="#f7c33c"/>
+        <path d="M 200 86 L 242 86 Q 248 86 250 92 L 262 122 L 200 122 Z" fill="#bfe4f5" stroke-width="4"/>
+        <circle cx="278" cy="148" r="7" fill="#fff3c4" stroke-width="3"/>
+        <g fill="#4a4a4a">
+          <circle cx="76" cy="188" r="28"/>
+          <circle cx="234" cy="188" r="28"/>
+        </g>
+        <g fill="#c8ccd0" stroke-width="3">
+          <circle cx="76" cy="188" r="13"/>
+          <circle cx="234" cy="188" r="13"/>
+        </g>
+      </g>
+      <!-- くるまのうしろの小さな星 -->
+      <g fill="#ffd86b" stroke="#e6a93c" stroke-width="2.5" stroke-linejoin="round">
+        <path d="M 40 118 Q 43 128 53 131 Q 43 134 40 144 Q 37 134 27 131 Q 37 128 40 118 Z"/>
+        <path d="M 74 142 Q 76 149 83 151 Q 76 153 74 160 Q 72 153 65 151 Q 72 149 74 142 Z"/>
+      </g>
+    </svg>
+  </a>
+  </div></div>
   </div>
 
   <script>
@@ -1235,7 +1308,7 @@
       slot.appendChild(label);
     });
 
-    // ボタンがいくつ並んでも画面に入るように、並べ方と、縮める率（0.3〜1）を、いっしょに決める。
+    // ボタンがいくつ並んでも画面に入るように、並べ方と、縮める率（0.2〜1）を、いっしょに決める。
     //   並べ方の表 LAYOUTS（縦1列 col・横1列 row・2列 grid・3列 grid3・4列 grid4・5列 grid5）と、ボタンの数 N から、
     //   どの並べ方も 次の1つの式で率を出す（ボタンを足しても、式を書きかえなくてよい）：
     //     k ＝ min(1, (横幅 − 左右のあき − 列のあいだ × (列 − 1)) ÷ (312 × 列),
@@ -1310,7 +1383,7 @@
         form = NARROW;
         best = measureLayouts(w, h, form);
       }
-      var k = Math.max(0.3, best.k);
+      var k = Math.max(0.2, best.k);   // 下限は 0.2（ボタンが10個になり、小さい縦画面で 0.3 だと はみ出すため）
       games.setAttribute("data-layout", best.layout);
       games.style.setProperty("--k", k);
       // 2列〜5列：列の数 × ボタンの場所 ＋ あいだ（わずかな誤差で折り返しが変わらないよう 1px ゆとりを足す）

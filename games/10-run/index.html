@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホやタブレットでもちょうどいい大きさで表示するための設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>はしれ！ くるま</title>
+
+  <!-- 全部のゲームで使う、共通の見た目（拡大を止める・大人用ボタン・指マーク・ぴょん・紙ふぶき） -->
+  <link rel="stylesheet" href="../../shared/kuruma-base.css">
+
+  <style>
+    body {
+      position: relative;            /* 中の絵は、この画面全体（高さ 100dvh）を基準に置く */
+      /* 空：上が少し濃く、地平線に向かってうすくなる */
+      background: #bfeafc;
+      background: linear-gradient(#bfeafc 0%, #e8f8fd 75%, #e8f8fd 100%);
+    }
+
+    /* =====================================================
+       背景（奥から：雲 → 丘と木 → 道）
+         それぞれ「同じ絵を横にくり返した帯」を作り、右から左へ流す。
+         帯の中身と、置く場所の数字は、画面の大きさに合わせて JavaScript が入れる
+       ===================================================== */
+    .clouds,
+    .hills {
+      position: absolute;
+      left: 0;
+      right: 0;
+      overflow: hidden;
+    }
+    .track {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .track > * {
+      position: absolute;
+      display: block;
+    }
+
+    /* 道（高さは画面の 1/4。低い画面では少し低く）。上のふちは濃い灰色 */
+    .road {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 25vh;
+      height: 25dvh;
+      box-sizing: border-box;
+      border-top: 4px solid #9298a8;
+      background: #c8ccd8;
+      overflow: hidden;
+    }
+    @media (max-height: 500px) {
+      .road { height: 24vh; height: 24dvh; }
+    }
+    @media (max-height: 340px) {
+      .road { height: 22vh; height: 22dvh; }
+    }
+    /* 道のまばらな小石（うすい色の差だけ。しま模様や白線は描かない） */
+    .pebble {
+      border-radius: 50%;
+      background: #b9bdcb;
+    }
+
+    /* ===== 上の文字「さわって ぴょん！」 =====
+       広い画面（横幅 560px 以上）：右上の2つのボタンを避けて、左右に 160px ずつあける
+       せまい縦長の画面：ボタンの段より下（上から 92px）
+       低い画面：上のほうに、小さめの字で（とんだくるまと重ならないように） */
+    .message {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 30px;
+      padding: 0 160px;
+      font-size: clamp(18px, calc((100vw - 320px) / 12), 32px);
+      line-height: 1.3;
+      z-index: 3;
+    }
+    @media (max-width: 559.98px) {
+      .message {
+        top: 92px;
+        padding: 0 12px;
+        font-size: clamp(20px, 6vw, 32px);
+      }
+    }
+    @media (max-height: 340px) {
+      .message {
+        top: 14px;
+        font-size: 22px;
+      }
+    }
+    /* とても小さい横長の画面：右上のボタンの左側に出す */
+    @media (max-width: 559.98px) and (orientation: landscape) {
+      .message {
+        top: 14px;
+        padding: 0 160px 0 8px;
+        font-size: 20px;
+      }
+    }
+
+    /* ===== 道の上の物（コーン・水たまり・小さな山） =====
+       .obstacle      … 左右の「位置」を受け持つ（右から左へ動く）
+       .obstacle-body … 「ゆれる」「うすくなる」を受け持つ */
+    .obstacle {
+      position: absolute;
+      left: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+    .obstacle-body {
+      width: 100%;
+      height: 100%;
+      transform-origin: 50% 100%;
+    }
+    .obstacle svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* ===== くるま全体 =====
+       箱を重ねて、役割を分けています。
+         .car        … 左右の「位置」を受け持つ（走りさる・入ってくる）
+         .car-run    … 走っているあいだ .moving が付いて、タイヤが回る
+         .car-jump   … 「ジャンプ（高さ）」を受け持つ
+         .car-tilt   … ジャンプ中の、少しだけの「かたむき」（高さと当たりは変えない）
+         .car-size   … 「大きさ」を受け持つ（画面に合わせて縮める）
+         .kuruma-hop … 「ぽよん・ぴょん」を受け持つ
+       道の影（.car-shadow）と指マークは、ジャンプの箱の外に置く（道に残る） */
+    .car {
+      position: absolute;
+      left: 0;
+      z-index: 2;
+    }
+    .car-run,
+    .car-jump,
+    .car-tilt,
+    .car .kuruma-hop {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+    }
+    .car-tilt {
+      transform-origin: 50% 80%;
+    }
+    .car-size {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 220px;
+      transform-origin: left bottom; /* 縮めるときは左下を基準にする（地面から浮かないように） */
+    }
+    .car .kuruma-hop {
+      transform-origin: 50% 100%;
+    }
+    /* このゲームの「ぽよん・ぴょん」は、少しだけ大きく、やわらかく */
+    .car .kuruma-hop.hop {
+      animation: boyon 0.45s ease-out;
+    }
+    @keyframes boyon {
+      0%   { transform: translateY(0)     scale(1, 1); }
+      35%  { transform: translateY(-20px) scale(0.98, 1.03); }
+      70%  { transform: translateY(0)     scale(1.03, 0.96); }
+      100% { transform: translateY(0)     scale(1, 1); }
+    }
+    /* 図鑑の絵の中の影は使わない（とぶと影もいっしょに上がってしまうので、道の影を別に作る） */
+    .car .kuruma-car [data-part="shadow"] {
+      display: none;
+    }
+    .car-shadow {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(closest-side,
+        rgba(70, 72, 90, 0.42) 0%, rgba(70, 72, 90, 0.36) 65%, rgba(70, 72, 90, 0) 100%);
+    }
+
+    /* ===== 星と、合図の輪 ===== */
+    .star {
+      position: absolute;
+      z-index: 2;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .star svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    /* 合図の輪：白と黄色のやわらかい輪。ふだんは見えず、1回だけ ふわっと広がる */
+    .cue-ring {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      box-sizing: border-box;
+      border: 6px solid #ffe08a;
+      border-radius: 50%;
+      box-shadow: 0 0 10px 4px rgba(255, 255, 255, 0.95), inset 0 0 10px 4px rgba(255, 255, 255, 0.95);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* 動きを減らす設定では、走っているタイヤの回転も止める */
+    @media (prefers-reduced-motion: reduce) {
+      .car .kuruma-car .spin,
+      .car .kuruma-car .tread { animation: none !important; }
+    }
+  </style>
+</head>
+<body data-scene="run" data-car="" data-jump="off" data-obstacle="none">
+
+  <!-- ===== 背景（中身は JavaScript が作る） ===== -->
+  <div class="clouds" id="clouds" aria-hidden="true"><div class="track" id="cloudTrack"></div></div>
+  <div class="hills" id="hills" aria-hidden="true"><div class="track" id="hillTrack"></div></div>
+  <div class="road" id="road" aria-hidden="true"><div class="track" id="roadTrack"></div></div>
+
+  <p class="kuruma-message message" id="message">さわって ぴょん！</p>
+
+  <!-- 大人用のボタン（どちらも2秒長押し）。トップ画面へ戻る・音を消す -->
+  <button class="adult-btn home-btn" id="homeBtn" type="button" aria-label="もどる（2びょう ながおし）">
+    <!-- おうちの形（三角の屋根、四角いかべ、まん中に戸） -->
+    <svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="#5a3d1e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M 6 11.5 L 6 23 L 20 23 L 20 11.5" fill="#fff3c4"/>
+        <path d="M 2.5 13 L 13 3.5 L 23.5 13"/>
+        <path d="M 10.5 23 L 10.5 17 L 15.5 17 L 15.5 23"/>
+      </g>
+    </svg>
+  </button>
+  <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
+
+  <!-- ===== くるま（絵は図鑑 kuruma-cars.js が作って、.kuruma-hop の中に入れる） ===== -->
+  <div class="car" id="car">
+    <div class="car-shadow" id="carShadow" aria-hidden="true"></div>
+    <div class="car-run" id="carRun">
+      <div class="car-jump" id="carJump">
+        <div class="car-tilt" id="carTilt">
+          <div class="car-size" id="carSize">
+            <div class="kuruma-hop" id="carHop"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cue-ring" id="cueRing" aria-hidden="true"></div>
+  </div>
+
+  <!-- 全部のゲームで使う、共通の部品（音 → さわる操作 → くるまの図鑑 → 順番と動き の順に読み込む） -->
+  <script src="../../shared/kuruma-sound.js"></script>
+  <script src="../../shared/kuruma-touch.js"></script>
+  <script src="../../shared/kuruma-cars.js"></script>
+  <script src="../../shared/kuruma-stage.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var K = window.Kuruma;
+
+      // =====================================================
+      // 設定
+      //   ★の付いた数字（ジャンプの時間・当たりの長さ・物の到達時間）は、組で成り立っています。
+      //   どれか1つを変えると「越えられる時間のはば」が変わるので、計算し直してください。
+      // =====================================================
+      var JUMP_UP = 350;            // ★上る時間（ミリ秒）
+      var JUMP_HOVER = 950;         // ★てっぺんで ふわ〜んとしている時間
+      var JUMP_DOWN = 400;          // ★降りる時間
+      var JUMP_TIME = JUMP_UP + JUMP_HOVER + JUMP_DOWN;  // 合わせて 1.7秒
+      var JUMP_HEIGHT = 180;        // ★ジャンプの高さ（図鑑の絵の単位。画面では 縮める率 s を掛ける）
+      var CAR_HALF = 100;           // ★くるまの当たり：中心の前後 100 ずつ
+      var CORE_WIDTH = 0.4;         // ★物の当たり（芯）：横は見た目の 40%
+      var CORE_HEIGHT = 0.6;        // ★　　　　　　　　　高さは 60%
+      var ARRIVE_NARROW = 1.8;      // ★物が出てから くるまに届くまで（秒。横幅 560px 未満）
+      var ARRIVE_WIDE = 2.15;       // ★　　　　　　　　　　　　　　（それ以外）
+      // 上りと下りの動き方（高さを式で計算できる形）
+      var EASE_UP = "cubic-bezier(0.333, 0.667, 0.667, 1)";
+      var EASE_DOWN = "cubic-bezier(0.333, 0, 0.667, 0.333)";
+
+      var COOL_TIME = 150;          // 着地してから、次のジャンプができるまで
+      var SLOW_RATE = 0.85;         // 最初の3個の速さ（物・道・ジャンプをまとめて）
+      var SLOW_COUNT = 3;
+      var SECTION = 5;              // 物がこの数だけ通りすぎたら、ごほうび
+      var CUE_BEFORE = 750;         // 当たりが始まる何ミリ秒前に、合図の輪を出すか（ふつうの速さの時間）
+      var FIRST_WAIT = 1500;        // 開いた直後、最初の物が出るまで
+      var AFTER_CAR_WAIT = 1000;    // くるまが入れかわった後・片づけの後、次の物が出るまで
+      var GAP_SLOW = 1800;          // 前の物が消えてから、次が出るまで（最初の3個）
+      var GAP = 1200;               // 　　　　　　　　　　　　　　　　　（4個目から）
+      var PARTY_TIME = 2000;        // ごほうびの長さ
+      var DRIVE_TIME = 1200;        // 走りさる・入ってくる時間
+      var HOME_URL = "../../index.html";
+
+      // 道の上の物。w・h は大きさ（図鑑の絵の単位）、art は絵。
+      // ふちの太さは、画面を縮めても細くならないようにしている（non-scaling-stroke）
+      var OBSTACLES = {
+        cone: {
+          w: 88, h: 100,
+          art:
+            '<g stroke="#c76a2c" stroke-width="3" stroke-linejoin="round">' +
+              '<rect x="2" y="83" width="84" height="16" rx="8" fill="#ff9a4d" vector-effect="non-scaling-stroke"/>' +
+              '<path d="M 21 89 L 37 13 Q 39 3 44 3 Q 49 3 51 13 L 67 89 Q 56 94 44 94 Q 32 94 21 89 Z" fill="#ff9a4d" vector-effect="non-scaling-stroke"/>' +
+            '</g>' +
+            '<path d="M 30 47 Q 44 52 58 47 L 61.5 63 Q 44 69 26.5 63 Z" fill="#ffffff"/>' +
+            '<path d="M 39 17 L 34 40" fill="none" stroke="#ffd0a8" stroke-width="5" stroke-linecap="round"/>'
+        },
+        puddle: {
+          w: 140, h: 36,   // 下の線（y 36）が道の上のふち。水は、道に少しはみ出す
+          art:
+            '<path d="M 4 34 C 2 24 14 19 25 20 C 29 8 50 5 63 14 C 75 4 101 6 107 18 C 124 16 139 23 136 33 ' +
+              'C 141 44 122 48 108 43 C 96 51 76 50 66 44 C 52 51 30 50 24 43 C 10 45 3 42 4 34 Z" ' +
+              'fill="#6cc4f0" stroke="#2f86b8" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
+            '<g fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round">' +
+              '<path d="M 30 25 Q 38 16 52 18"/>' +
+              '<path d="M 86 39 Q 100 42 114 35"/>' +
+            '</g>'
+        },
+        hill: {
+          w: 148, h: 88,
+          art:
+            '<path d="M 4 87 C 0 78 18 76 26 56 C 34 28 46 4 62 4 C 74 4 76 20 84 22 C 92 20 94 12 104 13 ' +
+              'C 122 14 122 48 132 66 C 138 77 150 78 144 87 Z" ' +
+              'fill="#c8905c" stroke="#8a5a34" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
+            '<path d="M 40 40 Q 46 20 60 15" fill="none" stroke="#dcaa7a" stroke-width="6" stroke-linecap="round"/>' +
+            '<g fill="#e6c09a" stroke="#8a5a34" stroke-width="2">' +
+              '<ellipse cx="48" cy="64" rx="8" ry="6" vector-effect="non-scaling-stroke"/>' +
+              '<ellipse cx="91" cy="47" rx="6" ry="5" vector-effect="non-scaling-stroke"/>' +
+              '<ellipse cx="108" cy="71" rx="7" ry="5" vector-effect="non-scaling-stroke"/>' +
+            '</g>'
+        }
+      };
+      var FIRST_KINDS = ["cone", "puddle", "hill"];   // 最初の3個の順番
+
+      // 背景の絵：丘と木（横 600 × 縦 200。左右のはしの高さと向きをそろえて、つなぎ目が見えないようにする）
+      var HILL_ART =
+        '<path fill="#d5f0c8" d="M 0 120 C 60 120 100 62 180 62 C 260 62 290 124 360 124 C 410 124 430 86 490 86 C 550 86 560 120 600 120 L 600 200 L 0 200 Z"/>' +
+        '<g fill="#c3ae86">' +
+          '<rect x="446" y="110" width="7" height="50" rx="3"/>' +
+          '<rect x="486" y="86" width="9" height="74" rx="4"/>' +
+          '<rect x="146" y="112" width="7" height="36" rx="3"/>' +
+        '</g>' +
+        '<g fill="#9ed49a">' +
+          '<ellipse cx="449.5" cy="106" rx="19" ry="25"/>' +
+          '<ellipse cx="490.5" cy="82" rx="25" ry="34"/>' +
+          '<ellipse cx="149.5" cy="105" rx="17" ry="20"/>' +
+        '</g>' +
+        '<path fill="#bfe3bd" d="M 0 168 C 70 168 90 130 170 130 C 250 130 270 176 340 176 C 400 176 440 144 500 144 C 560 144 560 168 600 168 L 600 200 L 0 200 Z"/>';
+      // 雲（白。ふちなし）
+      var CLOUD_ART =
+        '<path fill="#ffffff" d="M 14 52 Q 2 52 4 41 Q 6 30 20 32 Q 22 15 40 17 Q 48 3 64 7 Q 80 3 86 20 Q 102 17 104 32 Q 118 33 116 43 Q 114 52 102 52 Z"/>';
+      // 雲の置き場所：[帯の中の横の位置, 雲の段の中の高さ, 大きさ]
+      var CLOUD_SPOTS = [[0.05, 0.10, 1], [0.30, 0.75, 0.7], [0.52, 0.25, 0.85], [0.77, 0.60, 0.65]];
+      // 小石の置き場所：[帯の中の横の位置, 道の中の高さ, 大きさ(px)]
+      var PEBBLE_SPOTS = [[0.04, 0.58, 16], [0.22, 0.82, 11], [0.41, 0.66, 9], [0.60, 0.88, 18], [0.78, 0.55, 11], [0.90, 0.74, 8]];
+
+      // 星の絵（4つの角がまるい星）
+      var STAR_ART =
+        '<svg viewBox="0 0 24 24" focusable="false"><path d="M 12 1.5 Q 14.5 9.5 22.5 12 Q 14.5 14.5 12 22.5 Q 9.5 14.5 1.5 12 Q 9.5 9.5 12 1.5 Z" ' +
+        'fill="#ffd86b" stroke="#e6a93c" stroke-width="2" stroke-linejoin="round"/></svg>';
+      // 星の出る場所：[くるまの箱の中の横の位置, 高さ, 広がる向き x, y]
+      var CLEAR_STARS = [[0.08, 0.50, -22, 6], [0.20, 0.24, -14, -16], [0.88, 0.28, 16, -14]];
+      var AIR_STARS = [[0.10, 0.62, -16, 4], [0.24, 0.30, -10, -12], [0.82, 0.30, 12, -12]];
+
+      // ===== ページの部品を取り出す =====
+      var body = document.body;
+      var cloudsBox = document.getElementById("clouds");
+      var cloudTrack = document.getElementById("cloudTrack");
+      var hillsBox = document.getElementById("hills");
+      var hillTrack = document.getElementById("hillTrack");
+      var road = document.getElementById("road");
+      var roadTrack = document.getElementById("roadTrack");
+      var message = document.getElementById("message");
+      var muteBtn = document.getElementById("muteBtn");
+      var homeBtn = document.getElementById("homeBtn");
+      var carBox = document.getElementById("car");          // 位置の箱
+      var carShadow = document.getElementById("carShadow"); // 道の影
+      var carRun = document.getElementById("carRun");       // タイヤが回る箱
+      var carJump = document.getElementById("carJump");     // ジャンプの箱
+      var carTilt = document.getElementById("carTilt");     // かたむきの箱
+      var carSize = document.getElementById("carSize");     // 大きさの箱
+      var carHop = document.getElementById("carHop");       // ぽよん・ぴょんの箱
+      var cueRing = document.getElementById("cueRing");     // 合図の輪
+
+      var reduceQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+      function reduced() { return !!(reduceQuery && reduceQuery.matches); }
+
+      // ===== 共通の部品を用意する =====
+      // くるまは24台を袋に入れてまぜ、1台ずつ出す
+      var order = K.stage.randomOrder(K.cars.list(), function (id) { return K.cars.get(id).color; });
+      var mover = K.stage.mover(carBox);
+      var hopper = K.stage.hopper(carHop);
+
+      // 指マーク：位置の箱の中で、ジャンプの箱の外に置く
+      var hint = K.touch.createHint();
+      carBox.appendChild(hint);
+      // 5秒さわらなかったら、指マークをまた出す（走っている場面だけ）
+      var hintTimer = K.touch.hintTimer(function () {
+        if (scene === "run" && !frozen) {
+          placeHint();
+          K.touch.showHint(hint);
+        }
+      });
+
+      // ===== いまの様子 =====
+      var scene = "run";       // 場面（run・celebrate・leave・enter）
+      var car = null;          // いまのくるま
+      var view = { w: 0, h: 0 };
+      var scale = 1;           // 縮める率 s
+      var centerX = 0;         // くるまの中心（画面の左から）
+      var homeX = 0;           // くるまの定位置（箱の左はし）
+      var speed = 0;           // 物と道の、ふつうの速さ（毎秒 px）
+      var ground = 0;          // タイヤと物の下のはし（画面の下から px）
+      var sizeKey = "";        // 画面の大きさが本当に変わったかを調べるための控え
+      var speedRate = SLOW_RATE;  // いまの速さ（0.85 → 4個目から 1）
+      var loops = [];          // 流れる背景の動き
+      var obstacle = null;     // 画面に出ている物（1つだけ）
+      var jump = null;         // とんでいるときだけ入る
+      var cooling = false;     // 着地してすぐ（次のジャンプはまだ）
+      var hornUsed = false;    // このジャンプで、もうクラクションを鳴らしたか
+      var passed = 0;          // 開いてから、通りすぎた物の数
+      var section = 0;         // いまのくるまで、通りすぎた物の数（画面には出さない）
+      var recent = [];         // 最近出た物の種類（同じ物が3回続かないように）
+      var cleared = false;     // 1回でも越えたか
+      var waitingParty = false;// 着地したら、ごほうびにする
+      var frozen = false;      // 画面がかくれて、止めているか
+      var airStarCount = 0;
+
+      // ===== タイマー（まとめて消せるように、番号を控えておく） =====
+      var timers = {};
+      function later(fn, ms) {
+        var id = setTimeout(function () {
+          delete timers[id];
+          fn();
+        }, ms);
+        timers[id] = true;
+      }
+      function clearTimers() {
+        Object.keys(timers).forEach(function (id) { clearTimeout(Number(id)); });
+        timers = {};
+      }
+      // item の動き（item.anim）の時刻が target になったら、fn を呼ぶ。
+      // タイマーが早く来たときは、動きの時刻を見て予約し直す
+      function whenAt(item, target, fn) {
+        if (item !== jump && item !== obstacle) return;   // もう消えた物・終わったジャンプの予約は、何もしない
+        var wait = (target - (item.anim.currentTime || 0)) / item.rate;
+        if (wait > 8) {
+          later(function () { whenAt(item, target, fn); }, wait);
+          return;
+        }
+        fn();
+      }
+
+      // ===== 場面とくるま（テストの台本が読めるように、<body> に書く） =====
+      function setScene(value) {
+        scene = value;
+        body.setAttribute("data-scene", value);
+      }
+      function setCar(id) {
+        if (car && car.el.parentNode) car.el.parentNode.removeChild(car.el);
+        car = K.cars.create(id);
+        carHop.appendChild(car.el);
+        body.setAttribute("data-car", id);
+      }
+      // 走っているあいだ、タイヤを回す（動きを減らす設定では回さない）
+      function setRunning(on) {
+        carRun.classList.toggle("moving", on && !reduced());
+      }
+
+      // =====================================================
+      // 画面の大きさに合わせる
+      // =====================================================
+      function currentSizeKey() {
+        return [window.innerWidth, window.innerHeight, body.clientHeight,
+                road.offsetHeight, Math.round(message.getBoundingClientRect().bottom)].join(",");
+      }
+
+      function layout() {
+        sizeKey = currentSizeKey();
+        view.w = body.clientWidth || window.innerWidth;
+        view.h = body.clientHeight || window.innerHeight;
+        var roadH = road.offsetHeight;
+        var textBottom = message.getBoundingClientRect().bottom;
+
+        // 縮める率 s：横幅と、「道と上の文字のあいだに、背の高いくるま＋ジャンプが入る」大きさの、小さいほう
+        // （379 = いちばん背の高いくるま 約199 ＋ ジャンプ 180。0.05 きざみで切り下げ、下限 0.5）
+        var s = Math.min(1, view.w / 960, (view.h - roadH - textBottom - 8) / 379);
+        s = Math.floor(s * 20 + 0.0001) / 20;
+        scale = Math.max(0.5, s);
+
+        // くるまの中心 ＝ 155 × s ＋ 左の余白
+        var margin;
+        if (view.w < 560) margin = 12;                       // せまい画面
+        else if (view.h > view.w) margin = 24;               // タブレットの縦
+        else if (view.w <= 667) margin = view.w * 0.075;     // 横長（小）
+        else margin = Math.min(140, 50 + (view.w - 667) * 90 / 613);  // 横長（大）
+        centerX = 155 * scale + margin;
+
+        // 物の速さ：出てから くるまに届くまでの時間が、決めた長さになるように
+        var arrive = view.w < 560 ? ARRIVE_NARROW : ARRIVE_WIDE;
+        speed = Math.max(1, (view.w + 35 * scale - (centerX + CAR_HALF * scale)) / arrive);   // 0 以下にしない
+
+        ground = roadH - 2;                                  // 道の上のふちの線に、少し乗せる
+        buildScenery(roadH, textBottom);
+        layoutCar();
+      }
+
+      // くるまの大きさと場所（横幅がちがうくるまも、中心をそろえる）
+      function layoutCar() {
+        var w = car.width * scale;
+        var h = car.height * scale;
+        homeX = centerX - w / 2;
+        carBox.style.width = w + "px";
+        carBox.style.height = h + "px";
+        carBox.style.bottom = (ground - 5 * scale) + "px";   // タイヤの下は、絵の下はしより 5 だけ上
+        carSize.style.width = car.width + "px";
+        carSize.style.transform = "scale(" + scale + ")";
+        // 道の影（タイヤの下の線に、まん中をそろえる）
+        var sh = 22 * scale;
+        carShadow.style.width = (w * 0.86) + "px";
+        carShadow.style.height = sh + "px";
+        carShadow.style.left = (w * 0.07) + "px";
+        carShadow.style.bottom = (5 * scale - sh * 0.75) + "px";
+      }
+
+      // ===== 流れる背景を作る =====
+      function addPiece(track, html, left, top, width, height) {
+        var el = document.createElement("div");
+        el.innerHTML = html;
+        el.style.left = left + "px";
+        el.style.top = top + "px";
+        el.style.width = width + "px";
+        el.style.height = height + "px";
+        track.appendChild(el);
+        return el;
+      }
+      function svgBox(viewBox, art) {
+        return '<svg viewBox="' + viewBox + '" width="100%" height="100%" preserveAspectRatio="none" ' +
+          'style="display:block" focusable="false">' + art + '</svg>';
+      }
+      // 帯を、1枚ぶん（tileW）左へ動かすことをくり返す。pxPerSec … ふつうの速さ
+      function makeLoop(track, tileW, pxPerSec) {
+        if (reduced() || !(pxPerSec > 0)) return;
+        var anim = track.animate(
+          [{ transform: "translateX(0px)" }, { transform: "translateX(" + (-tileW) + "px)" }],
+          { duration: tileW / pxPerSec * 1000, iterations: Infinity });
+        anim.playbackRate = speedRate;
+        loops.push(anim);
+      }
+
+      function buildScenery(roadH, textBottom) {
+        loops.forEach(function (anim) { anim.cancel(); });
+        loops = [];
+        cloudTrack.innerHTML = "";
+        hillTrack.innerHTML = "";
+        roadTrack.innerHTML = "";
+        var skyH = view.h - roadH;
+        var i, n;
+
+        // 丘と木（下はしを、道の上のふちに合わせる。画面の下のほうだけ）
+        // 画面の高さが 0 と返ることがあっても、くり返しが終わるように、1 以上にする
+        var hillH = Math.max(1, Math.round(Math.min(view.h * 0.28, skyH * 0.5, 270)));
+        var hillW = hillH * 3;
+        hillsBox.style.bottom = (roadH - 1) + "px";
+        hillsBox.style.height = hillH + "px";
+        n = Math.ceil(view.w / hillW) + 1;
+        for (i = 0; i < n; i++) {
+          addPiece(hillTrack, svgBox("0 0 600 200", HILL_ART), i * hillW, 0, hillW + 1, hillH);
+        }
+        makeLoop(hillTrack, hillW, speed * 0.12);
+
+        // 雲（上の文字より下。縦長の画面では下寄りに）
+        var portrait = view.h > view.w;
+        var cloudTop = textBottom + 10;
+        if (portrait) cloudTop = Math.max(cloudTop, view.h * 0.28);
+        var cloudW = view.h <= 500 ? 78 : Math.max(86, Math.min(180, view.w * 0.14));
+        var cloudAreaH = Math.max(cloudW * 0.5, skyH - hillH * 0.55 - cloudTop);
+        var cloudTile = Math.max(view.w, 600);
+        cloudsBox.style.top = cloudTop + "px";
+        cloudsBox.style.height = cloudAreaH + "px";
+        for (i = 0; i < 2; i++) {
+          CLOUD_SPOTS.forEach(function (spot) {
+            var w = cloudW * spot[2];
+            var h = w * 56 / 120;
+            addPiece(cloudTrack, svgBox("0 0 120 56", CLOUD_ART),
+              (i + spot[0]) * cloudTile, spot[1] * Math.max(0, cloudAreaH - h), w, h);
+          });
+        }
+        makeLoop(cloudTrack, cloudTile, cloudTile / 90);   // 1周 90秒（いちばんゆっくり）
+
+        // 道の小石（速さは、物と同じ。物がすべって見えないように）
+        var roadTile = 460;
+        var dotScale = Math.max(0.6, scale);
+        n = Math.ceil(view.w / roadTile) + 1;
+        for (i = 0; i < n; i++) {
+          PEBBLE_SPOTS.forEach(function (spot) {
+            var w = spot[2] * dotScale;
+            var dot = addPiece(roadTrack, "", (i + spot[0]) * roadTile, spot[1] * (roadH - 4), w, w * 0.6);
+            dot.className = "pebble";
+          });
+        }
+        makeLoop(roadTrack, roadTile, speed);
+      }
+
+      function playScenery() {
+        loops.forEach(function (anim) { anim.play(); });
+      }
+      function pauseScenery() {
+        loops.forEach(function (anim) { anim.pause(); });
+      }
+      // 背景の速さを変える（いまの位置は変えない。古いブラウザのために、いったん止めてから）
+      function setSpeedRate(rate) {
+        if (rate === speedRate) return;
+        speedRate = rate;
+        loops.forEach(function (anim) {
+          var t = anim.currentTime;
+          anim.pause();
+          anim.playbackRate = rate;
+          anim.currentTime = t;
+          anim.play();
+        });
+      }
+
+      // =====================================================
+      // 指マークと、合図の輪
+      // =====================================================
+      function placeHint() {
+        var tip = car.tip;
+        var fromBottom = (car.height - tip.y) * scale;           // くるまの下のはしから指先まで
+        var boxBottom = carBox.getBoundingClientRect().bottom;
+        var tipX = homeX + tip.x * scale;
+        var tipY = boxBottom - fromBottom;
+        var fit = K.touch.hintFit(tipX, tipY, [message, homeBtn, muteBtn]);
+        var left = tip.x * scale - K.touch.HINT_TIP_X * fit.scale;
+        var bottom = fromBottom - fit.drop;
+        hint.style.setProperty("--hs", fit.scale);
+        hint.style.left = left + "px";
+        hint.style.bottom = bottom + "px";
+        // 合図の輪は、指マークのまん中に合わせる（輪の半分の大きさは 34px）
+        cueRing.style.left = (left + K.touch.HINT_WIDTH * fit.scale / 2 - 34) + "px";
+        cueRing.style.bottom = (bottom + K.touch.HINT_HEIGHT * fit.scale / 2 - 34) + "px";
+      }
+
+      var ringAnim = null;
+      function showRing() {
+        if (ringAnim) ringAnim.cancel();
+        var still = reduced();   // 動きを減らす設定では、広げずに ふわっと出して消すだけ
+        ringAnim = cueRing.animate([
+          { opacity: 0, transform: still ? "scale(1.1)" : "scale(0.55)", offset: 0 },
+          { opacity: 1, transform: still ? "scale(1.1)" : "scale(1)", offset: 0.35 },
+          { opacity: 0, transform: still ? "scale(1.1)" : "scale(1.5)", offset: 1 }
+        ], { duration: 650 });
+      }
+
+      // 物が近づいたときの合図。指マークが出ているとき、または、まだ一つも越えていないとき
+      function cue() {
+        if (scene !== "run" || jump) return;
+        var shown = K.touch.isHintShown(hint);
+        if (!shown && cleared) return;
+        if (!shown) {
+          placeHint();
+          K.touch.showHint(hint);
+        }
+        showRing();
+      }
+
+      // =====================================================
+      // 星
+      // =====================================================
+      var stars = [];
+      function removeStar(el) {
+        var i = stars.indexOf(el);
+        if (i >= 0) stars.splice(i, 1);
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }
+      // くるまのまわりに星を1つ出す（ジャンプの箱に入れるので、くるまといっしょに動く）
+      function addStar(spot, size) {
+        if (stars.length >= 8) removeStar(stars[0]);   // 連打しても、増えすぎないように
+        var el = document.createElement("div");
+        el.className = "star";
+        el.setAttribute("aria-hidden", "true");
+        el.innerHTML = STAR_ART;
+        el.style.width = size + "px";
+        el.style.height = size + "px";
+        el.style.left = (spot[0] * car.width * scale - size / 2) + "px";
+        el.style.top = (spot[1] * car.height * scale - size / 2) + "px";
+        carJump.appendChild(el);
+        stars.push(el);
+        var move = reduced() ? 0 : 1;
+        el.animate([
+          { opacity: 0, transform: "translate(0px, 0px) scale(" + (move ? 0.4 : 1) + ")", offset: 0 },
+          { opacity: 1, transform: "translate(" + (spot[2] * 0.5 * move) + "px, " + (spot[3] * 0.5 * move) + "px) scale(1)", offset: 0.35 },
+          { opacity: 0, transform: "translate(" + (spot[2] * move) + "px, " + (spot[3] * move) + "px) scale(1)", offset: 1 }
+        ], { duration: 650, fill: "forwards" });
+        setTimeout(function () { removeStar(el); }, 700);
+      }
+
+      // =====================================================
+      // ジャンプ
+      // =====================================================
+      // 小さな「ぴょん」の音（このゲームだけの音。短く、小さく）
+      function playJumpSound() {
+        var ctx = K.sound.beginSound(0.15, false);
+        if (ctx) K.sound.tone(ctx, "sine", 320, 520, ctx.currentTime, 0.14, 0.12);
+      }
+
+      // 上る → ふわ〜ん → 降りる の形の、動きのコマを作る（くるまと影で同じ形を使う）
+      function jumpFrames(low, high) {
+        function frame(base, offset, easing) {
+          var f = { offset: offset };
+          Object.keys(base).forEach(function (key) { f[key] = base[key]; });
+          if (easing) f.easing = easing;
+          return f;
+        }
+        return [
+          frame(low, 0, EASE_UP),
+          frame(high, JUMP_UP / JUMP_TIME, "linear"),
+          frame(high, (JUMP_UP + JUMP_HOVER) / JUMP_TIME, EASE_DOWN),
+          frame(low, 1)
+        ];
+      }
+
+      function startJump() {
+        var rate = speedRate;     // とんだ時の速さのまま、着地まで
+        function run(el, frames) {
+          var anim = el.animate(frames, { duration: JUMP_TIME });
+          anim.playbackRate = rate;
+          return anim;
+        }
+        var main = run(carJump, jumpFrames(
+          { transform: "translateY(0px)" },
+          { transform: "translateY(" + (-JUMP_HEIGHT * scale) + "px)" }));
+        var all = [main];
+        all.push(run(carShadow, jumpFrames(
+          { transform: "scale(1)", opacity: 1 },
+          { transform: "scale(0.66)", opacity: 0.55 })));
+        if (!reduced()) {
+          // かたむき：上りで前が少し上がり（最大6度）、降りるあいだに水平へ
+          all.push(run(carTilt, [
+            { transform: "rotate(0deg)", offset: 0 },
+            { transform: "rotate(-6deg)", offset: 0.2 },
+            { transform: "rotate(-2deg)", offset: 0.6 },
+            { transform: "rotate(0deg)", offset: 0.88 },
+            { transform: "rotate(0deg)", offset: 1 }
+          ]));
+        }
+        jump = { anim: main, rate: rate, all: all };
+        hornUsed = false;
+        body.setAttribute("data-jump", "on");
+        playJumpSound();
+        // いま出ている物（まだ判定していないもの）に対して、「芯より高くいる時間」を計算し直す
+        if (obstacle && !obstacle.judged) obstacle.span = highSpan(obstacle, 0);
+        whenAt(jump, JUMP_TIME, land);
+      }
+
+      function land() {
+        stopJump();
+        cooling = true;
+        later(function () { cooling = false; }, COOL_TIME);
+        if (waitingParty) celebrate();
+      }
+      function stopJump() {
+        if (jump) jump.all.forEach(function (anim) { anim.cancel(); });
+        jump = null;
+        body.setAttribute("data-jump", "off");
+      }
+
+      // とんでいるあいだや、着地してすぐに さわったとき：星を1つ。クラクションは1回のジャンプで1回まで
+      function airReply() {
+        var spot = AIR_STARS[airStarCount % AIR_STARS.length];
+        airStarCount++;
+        addStar(spot, 18 * scale + 10);
+        if (!hornUsed) {
+          hornUsed = true;
+          K.sound.playHorn();
+        }
+      }
+
+      // =====================================================
+      // 当たりの計算（画面の位置は読まず、時間だけで決める）
+      //   時間は、物の動きの時刻（ふつうの速さに直したミリ秒）で数える
+      // =====================================================
+      // ジャンプで、くるまが物の芯より高くいる時間 { a: 始まり, b: 終わり }
+      //   jumpNow … ジャンプの動きの、いまの時刻（とんだ瞬間は 0）
+      function highSpan(obs, jumpNow) {
+        // 上り・下りの時間のうち、芯より低い部分の割合
+        var low = 1 - Math.sqrt(1 - obs.coreRatio);
+        var from = JUMP_UP * low;
+        var to = JUMP_TIME - JUMP_DOWN * low;
+        var now = obs.anim.currentTime || 0;
+        var k = obs.rate / jump.rate;   // ジャンプと物の速さがちがうときの、時間の目盛り合わせ
+        return { a: now + (from - jumpNow) * k, b: now + (to - jumpNow) * k };
+      }
+
+      // 当たりが始まる時刻に、1回だけ判定する
+      function judge(obs) {
+        if (obs.judged) return;
+        obs.judged = true;
+        var span = obs.span;
+        if (span && span.a <= obs.ts && span.b >= obs.te) {
+          whenAt(obs, obs.te, succeed);                       // 越えた
+        } else if (span && span.a <= obs.ts && span.b > obs.ts) {
+          whenAt(obs, span.b, function () { poyon(obs); });   // 越えている途中で降りてきた
+        } else {
+          poyon(obs);
+        }
+      }
+
+      // 越えた：星を2〜3個（音は出さない）
+      function succeed() {
+        cleared = true;
+        CLEAR_STARS.forEach(function (spot) { addStar(spot, 30 * scale + 12); });
+      }
+
+      // ぽよん：くるまは小さくはねて、物はやさしくゆれて、うすくなる。どちらも止まらない
+      function poyon(obs) {
+        hopper.hop();
+        K.sound.playPoyon();
+        obs.body.animate([
+          { transform: "rotate(0deg)" },
+          { transform: "rotate(-8deg)" },
+          { transform: "rotate(6deg)" },
+          { transform: "rotate(-3deg)" },
+          { transform: "rotate(0deg)" }
+        ], { duration: 700, easing: "ease-in-out" });
+        obs.body.animate([{ opacity: 1 }, { opacity: 0.3 }], { duration: 800, fill: "forwards" });
+      }
+
+      // =====================================================
+      // 道の上の物
+      // =====================================================
+      function nextKind() {
+        if (passed < FIRST_KINDS.length) return FIRST_KINDS[passed];
+        var list = Object.keys(OBSTACLES);
+        var n = recent.length;
+        if (n >= 2 && recent[n - 1] === recent[n - 2]) {      // 同じ物を3回続けない
+          list = list.filter(function (k) { return k !== recent[n - 1]; });
+        }
+        return list[Math.floor(Math.random() * list.length)];
+      }
+
+      function spawn() {
+        if (frozen || scene !== "run" || obstacle || section >= SECTION) return;
+        setSpeedRate(passed < SLOW_COUNT ? SLOW_RATE : 1);
+        var kind = nextKind();
+        var def = OBSTACLES[kind];
+        var w = def.w * scale;
+        var el = document.createElement("div");
+        el.className = "obstacle";
+        el.setAttribute("aria-hidden", "true");
+        el.innerHTML = '<div class="obstacle-body"><svg viewBox="0 0 ' + def.w + ' ' + def.h +
+          '" focusable="false">' + def.art + '</svg></div>';
+        el.style.width = w + "px";
+        el.style.height = (def.h * scale) + "px";
+        el.style.bottom = ground + "px";
+        el.style.transform = "translateX(" + view.w + "px)";
+        body.insertBefore(el, carBox);
+
+        var endX = -w - 8;
+        var duration = (view.w - endX) / speed * 1000;
+        var anim = el.animate(
+          [{ transform: "translateX(" + view.w + "px)" }, { transform: "translateX(" + endX + "px)" }],
+          { duration: duration, fill: "forwards" });
+        anim.playbackRate = speedRate;
+
+        // 芯（まん中の 40%）が、くるまの当たり（中心の前後 100×s）と重なる、始まりと終わりの時刻
+        var coreLeft = (1 - CORE_WIDTH) / 2 * w;
+        var coreRight = (1 + CORE_WIDTH) / 2 * w;
+        obstacle = {
+          el: el,
+          body: el.firstChild,
+          kind: kind,
+          anim: anim,
+          rate: speedRate,
+          ts: (view.w + coreLeft - (centerX + CAR_HALF * scale)) / speed * 1000,
+          te: (view.w + coreRight - (centerX - CAR_HALF * scale)) / speed * 1000,
+          coreRatio: def.h * CORE_HEIGHT / JUMP_HEIGHT,
+          span: null,
+          judged: false
+        };
+        body.setAttribute("data-obstacle", kind);
+        // 物が出る前にとんでいた場合は、始まりがマイナスになるだけ
+        if (jump) obstacle.span = highSpan(obstacle, jump.anim.currentTime || 0);
+
+        var obs = obstacle;
+        whenAt(obs, obs.ts - CUE_BEFORE, cue);
+        whenAt(obs, obs.ts, function () { judge(obs); });
+        whenAt(obs, duration, gone);
+      }
+
+      function removeObstacle() {
+        if (obstacle) {
+          obstacle.anim.cancel();
+          if (obstacle.el.parentNode) obstacle.el.parentNode.removeChild(obstacle.el);
+        }
+        obstacle = null;
+        body.setAttribute("data-obstacle", "none");
+      }
+
+      // 物が画面の左へ消えた
+      function gone() {
+        recent.push(obstacle.kind);
+        if (recent.length > 2) recent.shift();
+        removeObstacle();
+        passed++;
+        section++;
+        if (section >= SECTION) {
+          maybeCelebrate();
+        } else {
+          later(spawn, passed < SLOW_COUNT ? GAP_SLOW : GAP);
+        }
+      }
+
+      // =====================================================
+      // ごほうび → 走りさる → 次のくるまが入ってくる
+      // =====================================================
+      // とんでいたら、着地を待ってから
+      function maybeCelebrate() {
+        if (jump) {
+          waitingParty = true;
+        } else {
+          celebrate();
+        }
+      }
+
+      function celebrate() {
+        waitingParty = false;
+        section = 0;
+        setScene("celebrate");
+        K.touch.hideHint(hint);
+        hintTimer.stop();
+        pauseScenery();           // 道と景色とタイヤを止めて、くるまが仕事をする
+        setRunning(false);
+        car.work();
+        car.sound();
+        K.stage.confetti();
+        later(leave, PARTY_TIME);
+      }
+
+      function leave() {
+        setScene("leave");
+        playScenery();
+        mover.moveTo(K.stage.exitX(), DRIVE_TIME);
+        K.sound.playDrive(DRIVE_TIME / 1000);
+        later(enter, DRIVE_TIME);
+      }
+
+      function enter() {
+        setCar(order.next());
+        layoutCar();
+        setScene("enter");
+        mover.moveTo(K.stage.enterX(car.width * scale), 0);
+        mover.moveTo(homeX, DRIVE_TIME);
+        later(arrive, DRIVE_TIME);
+      }
+
+      function arrive() {
+        setScene("run");
+        K.sound.playArrive();
+        setRunning(true);
+        placeHint();
+        hintTimer.restart();
+        later(spawn, AFTER_CAR_WAIT);
+      }
+
+      // =====================================================
+      // 片づけ（画面がかくれて戻ったとき・回転したとき）。ここ1か所にまとめる
+      // =====================================================
+      function resetToRun() {
+        clearTimers();
+        removeObstacle();
+        stopJump();
+        stars.slice().forEach(removeStar);
+        if (ringAnim) ringAnim.cancel();
+        carHop.classList.remove("hop");
+        waitingParty = false;
+        cooling = false;
+        hornUsed = false;
+
+        if (scene !== "run") {
+          // ごほうび・走りさりの途中なら次のくるまへ（入ってくる途中は、もう次のくるまになっている）
+          if (scene !== "enter") setCar(order.next());
+          section = 0;
+        }
+        layoutCar();
+        mover.moveTo(homeX, 0);
+        setScene("run");
+        playScenery();
+        setRunning(true);
+        placeHint();
+        if (!K.touch.isHintShown(hint)) hintTimer.restart();
+        if (section >= SECTION) {
+          later(maybeCelebrate, AFTER_CAR_WAIT);
+        } else {
+          later(spawn, AFTER_CAR_WAIT);
+        }
+      }
+
+      // 画面がかくれた：タイマーを消して（音を足さない）、動きを止める
+      function freeze() {
+        if (frozen) return;
+        frozen = true;
+        clearTimers();
+        hintTimer.stop();
+        pauseScenery();
+        if (obstacle) obstacle.anim.pause();
+        if (jump) jump.all.forEach(function (anim) { anim.pause(); });
+      }
+      // 画面が戻った：片づけて、走る場面から（いきなり目の前に物が出ない）
+      function thaw() {
+        if (!frozen || document.hidden) return;
+        frozen = false;
+        if (currentSizeKey() !== sizeKey) layout();
+        resetToRun();
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) freeze(); else thaw();
+      });
+      window.addEventListener("pagehide", freeze);
+      window.addEventListener("pageshow", thaw);
+
+      // 回転・大きさの変更：何回も呼ばれるので、本当に変わったときだけ、計算し直して片づける
+      K.touch.onViewportChange(function () {
+        if (currentSizeKey() === sizeKey) return;
+        layout();
+        if (frozen) {
+          pauseScenery();
+        } else {
+          resetToRun();
+        }
+      });
+
+      // =====================================================
+      // 画面のどこかに指がふれた瞬間
+      // （大人用のボタンへのタッチと、2本目からの指は、共通の部品が はぶいてくれる）
+      // =====================================================
+      K.touch.onTap(function () {
+        if (frozen) thaw();                  // 念のため（戻った知らせが来なかったとき）
+        K.touch.hideHint(hint);
+        hintTimer.stop();
+
+        // ごほうび・走りさり・入ってくるあいだ：ぴょんとはねて「プッ」
+        if (scene !== "run") {
+          hopper.hop();
+          K.sound.playHorn();
+          return;
+        }
+
+        hintTimer.restart();
+        if (!jump && !cooling) {
+          startJump();                       // 地面にいる → ジャンプ
+        } else {
+          airReply();                        // 空中・着地してすぐ → 小さな返事（次のジャンプは予約しない）
+        }
+      });
+
+      // ===== 大人用のボタン =====
+      // 音を消す・出すを切りかえると、ボタンの大きさが変わるので、指マークの場所を計算し直す
+      K.touch.setupMuteButton(muteBtn, function () {
+        if (scene === "run") placeHint();
+        setTimeout(function () {
+          if (scene === "run") placeHint();
+        }, 250);
+      });
+      K.touch.setupHomeButton(homeBtn, HOME_URL);
+
+      // ===== 最初の準備 =====
+      setCar(order.current());
+      layout();
+      mover.moveTo(homeX, 0);
+      setRunning(true);
+      placeHint();
+      K.touch.showHint(hint);          // 開いた直後は、指マークが出ている
+      later(spawn, FIRST_WAIT);
+      if (document.hidden) freeze();   // かくれたまま開いたときは、見えるまで待つ
+    })();
+  </script>
+
+</body>
+</html>
