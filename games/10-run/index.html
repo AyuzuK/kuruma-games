@@ -8,6 +8,8 @@
 
   <!-- 全部のゲームで使う、共通の見た目（拡大を止める・大人用ボタン・指マーク・ぴょん・紙ふぶき） -->
   <link rel="stylesheet" href="../../shared/kuruma-base.css">
+  <!-- くるまを選ぶ一覧と、左上の「くるまを選ぶ」ボタンの見た目（共通の部品） -->
+  <link rel="stylesheet" href="../../shared/kuruma-select.css">
 
   <style>
     body {
@@ -93,13 +95,25 @@
         font-size: 22px;
       }
     }
-    /* とても小さい横長の画面：右上のボタンの左側に出す */
+    /* とても小さい横長の画面：左上の「くるまを選ぶ」ボタンと、右上のボタンのあいだに出す
+       （左は 84px、右は 160px あける。文字は、あいた横幅に入る大きさ） */
     @media (max-width: 559.98px) and (orientation: landscape) {
       .message {
         top: 14px;
-        padding: 0 160px 0 8px;
-        font-size: 20px;
+        padding: 0 160px 0 84px;
+        font-size: clamp(16px, calc((100vw - 244px) / 9), 20px);
       }
+    }
+    /* くるまを選んでいるあいだ（一覧・カードが弾んでいるあいだ）は、上の文字と くるまを出さない。
+       上の文字は大きさの計算に使うので、visibility でかくす（場所は残る）。
+       くるまの箱は、道の影・指マーク・合図の輪も、いっしょにすぐ消えるように display で かくす */
+    body[data-scene="list"] .message,
+    body[data-scene="selecting"] .message {
+      visibility: hidden;
+    }
+    body[data-scene="list"] .car,
+    body[data-scene="selecting"] .car {
+      display: none;
     }
 
     /* ===== 道の上の物（コーン・水たまり・小さな山） =====
@@ -230,7 +244,7 @@
     }
   </style>
 </head>
-<body data-scene="run" data-car="" data-jump="off" data-obstacle="none">
+<body data-scene="list" data-car="" data-jump="off" data-obstacle="none">
 
   <!-- ===== 背景（中身は JavaScript が作る） ===== -->
   <div class="clouds" id="clouds" aria-hidden="true"><div class="track" id="cloudTrack"></div></div>
@@ -252,6 +266,8 @@
   </button>
   <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
 
+  <!-- 一覧の画面と、左上の「くるまを選ぶ」ボタンは、共通の部品 kuruma-select.js が作る -->
+
   <!-- ===== くるま（絵は図鑑 kuruma-cars.js が作って、.kuruma-hop の中に入れる） ===== -->
   <div class="car" id="car">
     <div class="car-shadow" id="carShadow" aria-hidden="true"></div>
@@ -267,11 +283,12 @@
     <div class="cue-ring" id="cueRing" aria-hidden="true"></div>
   </div>
 
-  <!-- 全部のゲームで使う、共通の部品（音 → さわる操作 → くるまの図鑑 → 順番と動き の順に読み込む） -->
+  <!-- 全部のゲームで使う、共通の部品（音 → さわる操作 → くるまの図鑑 → 順番と動き → くるまを選ぶ の順に読み込む） -->
   <script src="../../shared/kuruma-sound.js"></script>
   <script src="../../shared/kuruma-touch.js"></script>
   <script src="../../shared/kuruma-cars.js"></script>
   <script src="../../shared/kuruma-stage.js"></script>
+  <script src="../../shared/kuruma-select.js"></script>
 
   <script>
     (function () {
@@ -303,13 +320,16 @@
       var SLOW_COUNT = 3;
       var SECTION = 5;              // 物がこの数だけ通りすぎたら、ごほうび
       var CUE_BEFORE = 750;         // 当たりが始まる何ミリ秒前に、合図の輪を出すか（ふつうの速さの時間）
-      var FIRST_WAIT = 1500;        // 開いた直後、最初の物が出るまで
-      var AFTER_CAR_WAIT = 1000;    // くるまが入れかわった後・片づけの後、次の物が出るまで
+      var FIRST_WAIT = 1500;        // くるまを選んだ直後、最初の物が出るまで
+      var AFTER_CAR_WAIT = 1000;    // くるまが戻った後・片づけの後、次の物が出るまで
       var GAP_SLOW = 1800;          // 前の物が消えてから、次が出るまで（最初の3個）
       var GAP = 1200;               // 　　　　　　　　　　　　　　　　　（4個目から）
       var PARTY_TIME = 2000;        // ごほうびの長さ
       var DRIVE_TIME = 1200;        // 走りさる・入ってくる時間
       var HOME_URL = "../../index.html";
+      var TALL_WITH_JUMP = 379;     // いちばん背の高いくるま（約199）＋ ジャンプの高さ（180）。図鑑の絵の単位
+      var SELECT_RIGHT = 80;        // 左上の「くるまを選ぶ」ボタンの右はし＋すき間（画面の左から px）
+      var SELECT_BOTTOM = 76;       // 　　　　　　　　　　　　　下はし＋影　　　（画面の上から px）
 
       // 道の上の物。w・h は大きさ（図鑑の絵の単位）、art は絵。
       // ふちの太さは、画面を縮めても細くならないようにしている（non-scaling-stroke）
@@ -423,8 +443,6 @@
       function reduced() { return !!(reduceQuery && reduceQuery.matches); }
 
       // ===== 共通の部品を用意する =====
-      // くるまは24台を袋に入れてまぜ、1台ずつ出す
-      var order = K.stage.randomOrder(K.cars.list(), function (id) { return K.cars.get(id).color; });
       var mover = K.stage.mover(carBox);
       var hopper = K.stage.hopper(carHop);
 
@@ -439,9 +457,17 @@
         }
       });
 
+      // くるまを選ぶ（一覧の画面と、左上の「くるまを選ぶ」ボタン。共通の部品）
+      var picker = K.select.create({
+        avoid: [homeBtn, muteBtn],         // 一覧の指マークが避けるもの
+        onScene: setScene,                 // 場面が list・selecting になる
+        onSelect: startRun,
+        onBack: backToList
+      });
+
       // ===== いまの様子 =====
-      var scene = "run";       // 場面（run・celebrate・leave・enter）
-      var car = null;          // いまのくるま
+      var scene = "list";      // 場面（list・selecting・run・celebrate・leave・enter）
+      var car = null;          // いまのくるま（一覧の画面では null）
       var view = { w: 0, h: 0 };
       var scale = 1;           // 縮める率 s
       var centerX = 0;         // くるまの中心（画面の左から）
@@ -455,7 +481,7 @@
       var jump = null;         // とんでいるときだけ入る
       var cooling = false;     // 着地してすぐ（次のジャンプはまだ）
       var hornUsed = false;    // このジャンプで、もうクラクションを鳴らしたか
-      var passed = 0;          // 開いてから、通りすぎた物の数
+      var passed = 0;          // くるまを選んでから、通りすぎた物の数
       var section = 0;         // いまのくるまで、通りすぎた物の数（画面には出さない）
       var recent = [];         // 最近出た物の種類（同じ物が3回続かないように）
       var cleared = false;     // 1回でも越えたか
@@ -520,10 +546,11 @@
         var textBottom = message.getBoundingClientRect().bottom;
 
         // 縮める率 s：横幅と、「道と上の文字のあいだに、背の高いくるま＋ジャンプが入る」大きさの、小さいほう
-        // （379 = いちばん背の高いくるま 約199 ＋ ジャンプ 180。0.05 きざみで切り下げ、下限 0.5）
-        var s = Math.min(1, view.w / 960, (view.h - roadH - textBottom - 8) / 379);
+        // （TALL_WITH_JUMP = 背の高いくるま＋ジャンプ。0.05 きざみで切り下げ、下限 0.5）
+        var s = Math.min(1, view.w / 960, (view.h - roadH - textBottom - 8) / TALL_WITH_JUMP);
         s = Math.floor(s * 20 + 0.0001) / 20;
         scale = Math.max(0.5, s);
+        ground = roadH - 2;                                  // 道の上のふちの線に、少し乗せる
 
         // くるまの中心 ＝ 155 × s ＋ 左の余白
         var margin;
@@ -531,19 +558,22 @@
         else if (view.h > view.w) margin = 24;               // タブレットの縦
         else if (view.w <= 667) margin = view.w * 0.075;     // 横長（小）
         else margin = Math.min(140, 50 + (view.w - 667) * 90 / 613);  // 横長（大）
+        // 低い横長の画面で、ジャンプのてっぺんのくるまが「くるまを選ぶ」ボタンの高さまで来るときは、
+        // ボタンより右へ寄せる
+        if (view.h - ground - TALL_WITH_JUMP * scale < SELECT_BOTTOM) margin = Math.max(margin, SELECT_RIGHT);
         centerX = 155 * scale + margin;
 
         // 物の速さ：出てから くるまに届くまでの時間が、決めた長さになるように
         var arrive = view.w < 560 ? ARRIVE_NARROW : ARRIVE_WIDE;
         speed = Math.max(1, (view.w + 35 * scale - (centerX + CAR_HALF * scale)) / arrive);   // 0 以下にしない
 
-        ground = roadH - 2;                                  // 道の上のふちの線に、少し乗せる
         buildScenery(roadH, textBottom);
         layoutCar();
       }
 
       // くるまの大きさと場所（横幅がちがうくるまも、中心をそろえる）
       function layoutCar() {
+        if (!car) return;        // 一覧の画面では、くるまはまだ無い
         var w = car.width * scale;
         var h = car.height * scale;
         homeX = centerX - w / 2;
@@ -653,6 +683,9 @@
           });
         }
         makeLoop(roadTrack, roadTile, speed);
+
+        // 画面がかくれているあいだと、くるまを選んでいるあいだは、背景を止めておく
+        if (frozen || picker.isOpen()) pauseScenery();
       }
 
       function playScenery() {
@@ -683,7 +716,7 @@
         var boxBottom = carBox.getBoundingClientRect().bottom;
         var tipX = homeX + tip.x * scale;
         var tipY = boxBottom - fromBottom;
-        var fit = K.touch.hintFit(tipX, tipY, [message, homeBtn, muteBtn]);
+        var fit = K.touch.hintFit(tipX, tipY, [message, picker.button, homeBtn, muteBtn]);
         var left = tip.x * scale - K.touch.HINT_TIP_X * fit.scale;
         var bottom = fromBottom - fit.drop;
         hint.style.setProperty("--hs", fit.scale);
@@ -996,7 +1029,7 @@
       }
 
       // =====================================================
-      // ごほうび → 走りさる → 次のくるまが入ってくる
+      // ごほうび → 走りさる → 同じくるまが、左から戻ってくる
       // =====================================================
       // とんでいたら、着地を待ってから
       function maybeCelebrate() {
@@ -1030,8 +1063,6 @@
       }
 
       function enter() {
-        setCar(order.next());
-        layoutCar();
         setScene("enter");
         mover.moveTo(K.stage.enterX(car.width * scale), 0);
         mover.moveTo(homeX, DRIVE_TIME);
@@ -1048,9 +1079,49 @@
       }
 
       // =====================================================
-      // 片づけ（画面がかくれて戻ったとき・回転したとき）。ここ1か所にまとめる
+      // くるまを選んで始める・一覧へ戻る
       // =====================================================
-      function resetToRun() {
+      // カードが弾み終わったら、共通の部品が呼ぶ（一覧は閉じて、選ぶボタンは出ている）
+      function startRun(id) {
+        frozen = false;
+        setCar(id);
+        passed = 0;
+        section = 0;
+        recent = [];
+        cleared = false;
+        setScene("run");                   // くるまの箱を出してから、場所を決める
+        if (currentSizeKey() !== sizeKey) layout(); else layoutCar();
+        mover.moveTo(homeX, 0);
+        setSpeedRate(SLOW_RATE);
+        playScenery();
+        setRunning(true);
+        placeHint();
+        K.touch.showHint(hint);            // 始まった直後は、指マークが出ている
+        later(spawn, FIRST_WAIT);
+        if (document.hidden) freeze();     // かくれたまま始まったときは、見えるまで待つ
+      }
+
+      // 選ぶボタンがさわられたら、共通の部品が呼ぶ（このあと部品が一覧を出す）
+      function backToList() {
+        clearStage();
+        hintTimer.stop();
+        K.touch.hideHint(hint);
+        Array.prototype.forEach.call(document.querySelectorAll(".kuruma-confetti"), function (el) {
+          el.parentNode.removeChild(el);   // 紙ふぶきを消す
+        });
+        pauseScenery();
+        setRunning(false);
+        mover.moveTo(homeX, 0);            // 走りさる・入ってくる移動も止まる
+        if (car && car.el.parentNode) car.el.parentNode.removeChild(car.el);
+        car = null;
+        body.setAttribute("data-car", "");
+      }
+
+      // =====================================================
+      // 片づけ（一覧へ戻るとき・画面がかくれて戻ったとき・回転したとき）。ここ1か所にまとめる
+      // =====================================================
+      // 予約・物・ジャンプ・キラキラ・星・合図の輪・はねを、すべて消す
+      function clearStage() {
         clearTimers();
         removeObstacle();
         stopJump();
@@ -1060,12 +1131,12 @@
         waitingParty = false;
         cooling = false;
         hornUsed = false;
+      }
 
-        if (scene !== "run") {
-          // ごほうび・走りさりの途中なら次のくるまへ（入ってくる途中は、もう次のくるまになっている）
-          if (scene !== "enter") setCar(order.next());
-          section = 0;
-        }
+      // 片づけて、走る場面からやり直す（くるまは替えない）
+      function resetToRun() {
+        clearStage();
+        if (scene !== "run") section = 0;  // ごほうび・走りさり・入ってくる途中なら、次の区切りへ
         layoutCar();
         mover.moveTo(homeX, 0);
         setScene("run");
@@ -1090,11 +1161,16 @@
         if (obstacle) obstacle.anim.pause();
         if (jump) jump.all.forEach(function (anim) { anim.pause(); });
       }
-      // 画面が戻った：片づけて、走る場面から（いきなり目の前に物が出ない）
+      // 画面が戻った：片づけて、走る場面から（いきなり目の前に物が出ない）。
+      // 一覧の画面・カードが弾んでいる途中なら、走る場面には切りかえない（背景は止めたまま）
       function thaw() {
         if (!frozen || document.hidden) return;
         frozen = false;
         if (currentSizeKey() !== sizeKey) layout();
+        if (picker.isOpen()) {
+          picker.refit();                  // 列と段を合わせ直す
+          return;
+        }
         resetToRun();
       }
       document.addEventListener("visibilitychange", function () {
@@ -1105,21 +1181,20 @@
 
       // 回転・大きさの変更：何回も呼ばれるので、本当に変わったときだけ、計算し直して片づける
       K.touch.onViewportChange(function () {
+        picker.refit();                    // 一覧の列と段（一覧が閉じていれば、何もしない）
         if (currentSizeKey() === sizeKey) return;
-        layout();
-        if (frozen) {
-          pauseScenery();
-        } else {
-          resetToRun();
-        }
+        layout();                          // 止めておくときは、この中で背景も止まる
+        if (!frozen && !picker.isOpen()) resetToRun();
       });
 
       // =====================================================
       // 画面のどこかに指がふれた瞬間
       // （大人用のボタンへのタッチと、2本目からの指は、共通の部品が はぶいてくれる）
       // =====================================================
-      K.touch.onTap(function () {
+      K.touch.onTap(function (e) {
         if (frozen) thaw();                  // 念のため（戻った知らせが来なかったとき）
+        // 画面が替わった直後・一覧の画面・選ぶボタンは、くるまを選ぶ部品が受け持つ（ジャンプしない）
+        if (picker.tap(e.target)) return;
         K.touch.hideHint(hint);
         hintTimer.stop();
 
@@ -1140,23 +1215,20 @@
 
       // ===== 大人用のボタン =====
       // 音を消す・出すを切りかえると、ボタンの大きさが変わるので、指マークの場所を計算し直す
+      function replaceHint() {
+        picker.replaceHint();                // 一覧の指マーク
+        if (scene === "run") placeHint();    // 走る場面の指マーク
+      }
       K.touch.setupMuteButton(muteBtn, function () {
-        if (scene === "run") placeHint();
-        setTimeout(function () {
-          if (scene === "run") placeHint();
-        }, 250);
+        replaceHint();
+        setTimeout(replaceHint, 250);
       });
       K.touch.setupHomeButton(homeBtn, HOME_URL);
 
-      // ===== 最初の準備 =====
-      setCar(order.current());
-      layout();
-      mover.moveTo(homeX, 0);
-      setRunning(true);
-      placeHint();
-      K.touch.showHint(hint);          // 開いた直後は、指マークが出ている
-      later(spawn, FIRST_WAIT);
-      if (document.hidden) freeze();   // かくれたまま開いたときは、見えるまで待つ
+      // ===== 最初の準備（一覧の画面から始まる） =====
+      picker.open();                   // 一覧を出す（指マークも出る）
+      layout();                        // 背景を作る（一覧のあいだは止まっている）
+      if (document.hidden) freeze();   // かくれたまま開いたとき
     })();
   </script>
 
