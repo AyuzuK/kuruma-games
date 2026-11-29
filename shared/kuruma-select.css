@@ -1,0 +1,172 @@
+/* =====================================================
+   はたらくくるま 共通の見た目：くるまを選ぶ（kuruma-select.css）
+   ・一覧の画面（上の ひらがな1行と、くるまのカード）
+   ・左上の「くるまを選ぶ」ボタン
+   kuruma-base.css のあとに読み込む。動きは kuruma-select.js。
+   ゲームの CSS とぶつからないように、クラスの名前は kuruma-select- で始める
+   （カードの .car-card だけは、そのままの名前）。
+   ===================================================== */
+
+/* ===== 一覧の上の ひらがな1行（文字の見た目は base.css の .kuruma-message） =====
+   広い画面（横幅 560px 以上）：上から 30px（低い画面は 20px）。左右のボタンを避けて、
+     左右に 160px ずつあけて、まん中に出す
+   せまい画面（560px より小さい）：ボタンの段より下（上から 92px）に出す */
+.kuruma-select-message {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30px;
+  padding: 0 160px;
+  font-size: clamp(18px, calc((100vw - 320px) / 12), 32px);
+  line-height: 1.3;
+  z-index: 2;                    /* 背景やカードと重なっても、文字を手前に出す */
+}
+@media (max-height: 340px) {
+  .kuruma-select-message { top: 20px; }
+}
+@media (max-width: 559.98px) {
+  .kuruma-select-message {
+    top: 92px;
+    padding: 0 12px;
+    font-size: clamp(20px, 6vw, 32px);
+  }
+}
+
+/* =====================================================
+   一覧の画面（くるまのカードが並ぶ。スクロールなしの1画面）
+   ===================================================== */
+/* 画面の大きさごとの値。
+     --list-top：カードの上のはし ／ --side・--bottom：左右と下の余白 ／ --gap：カードのすき間
+     --art-pad：カードの中の余白 ／ --radius：角の丸み ／ --line：ふちの太さ
+   列と段の数は、くるまの台数から JavaScript が計算する */
+.kuruma-select-list {
+  --list-top: 92px;
+  --side: 28px;
+  --bottom: 28px;
+  --gap: 16px;
+  --art-pad: 8px;
+  --radius: 20px;
+  --line: 3px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* 上は 6px 広めに取って、そのぶんを内側の余白にする（弾んだカードの上が切れないように） */
+  top: calc(var(--list-top) - 6px);
+  bottom: 0;                     /* 下のはしは画面に合わせる（高さは top と bottom で決まる） */
+  box-sizing: border-box;
+  padding: 6px var(--side) var(--bottom);
+  display: grid;
+  grid-auto-flow: row;           /* 左上から右へ順に並べる（最後の段の余りは左ぞろえ） */
+  gap: var(--gap);
+  overflow: hidden;
+  z-index: 1;                    /* 背景（流れる雲など）より手前 */
+}
+/* 縦長の大きい画面 */
+@media (orientation: portrait) {
+  .kuruma-select-list { --side: 20px; --bottom: 20px; --gap: 14px; }
+}
+/* 横向きのスマホ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .kuruma-select-list {
+    --list-top: 84px; --side: 12px; --bottom: 8px; --gap: 8px;
+    --art-pad: 3px; --radius: 12px; --line: 2px;
+  }
+}
+/* 横向きで、とくに低い画面 */
+@media (orientation: landscape) and (max-height: 340px) {
+  .kuruma-select-list { --list-top: 80px; --side: 10px; --bottom: 6px; --gap: 6px; --radius: 10px; }
+}
+/* せまい画面（スマホ縦）：上の文字がボタンの下の段になるので、カードも下げる */
+@media (max-width: 559.98px) {
+  .kuruma-select-list {
+    --list-top: 128px; --side: 8px; --bottom: 8px; --gap: 8px;
+    --art-pad: 3px; --radius: 14px; --line: 2px;
+  }
+}
+
+/* くるま1台ぶんのカード（角丸の箱全体がさわれる） */
+.car-card {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: var(--line) solid #5a3d1e;
+  border-radius: var(--radius);
+  box-shadow: 0 3px 0 rgba(90, 61, 30, 0.18);
+  cursor: pointer;
+}
+/* くるまの絵を入れる、カードの内側の箱 */
+.kuruma-select-art {
+  position: absolute;
+  left: var(--art-pad);
+  right: var(--art-pad);
+  top: var(--art-pad);
+  bottom: var(--art-pad);
+  pointer-events: none;
+}
+/* 図鑑の絵（もとは決まった大きさ）を、縦横の比を保ったまま、内側の箱いっぱいにする */
+.car-card .kuruma-car {
+  width: 100%;
+  height: 100%;
+}
+/* さわったカード：0.3秒で小さく弾む（色は変えない）。弾むあいだは、ほかのカードより手前 */
+.car-card.kuruma-select-pop {
+  z-index: 2;
+  animation: kuruma-select-pop 0.3s ease-out;
+}
+@keyframes kuruma-select-pop {
+  0%   { transform: scale(1); }
+  33%  { transform: scale(0.92); }
+  66%  { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+/* 一覧の指マークは、カードより手前に出す */
+.kuruma-select-hint {
+  z-index: 2;
+}
+
+/* ===== 左上の「くるまを選ぶ」ボタン（子どもが使うので、不透明でしっかり見せる。1回さわるだけ） ===== */
+.kuruma-select-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  width: 64px;
+  height: 60px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 3px solid #5a3d1e;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 rgba(90, 61, 30, 0.25);
+  cursor: pointer;
+}
+/* 一覧を出しているあいだは、かくす（上の display: flex より、こちらを優先する） */
+.kuruma-select-btn[hidden] {
+  display: none;
+}
+.kuruma-select-btn svg {
+  display: block;
+  width: 50px;
+  height: 44px;
+  pointer-events: none;
+}
+
+/* 動きを減らす設定の端末では、カードの弾みを止める */
+@media (prefers-reduced-motion: reduce) {
+  .car-card.kuruma-select-pop { animation: none; }
+}

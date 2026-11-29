@@ -8,6 +8,8 @@
 
   <!-- 全部のゲームで使う、共通の見た目（拡大を止める・大人用ボタン・指マーク・ぷるぷる・紙ふぶき） -->
   <link rel="stylesheet" href="../../shared/kuruma-base.css">
+  <!-- くるまを選ぶ一覧と、左上の「くるまを選ぶ」ボタンの見た目（共通の部品） -->
+  <link rel="stylesheet" href="../../shared/kuruma-select.css">
 
   <style>
     body {
@@ -161,7 +163,7 @@
       overflow: hidden;
     }
 
-    /* ===== 上の ひらがな1行（一覧は「どの くるまに する？」、走る画面はくるまの名前） =====
+    /* ===== 上の ひらがな1行（走る画面のくるまの名前。一覧の文字は共通の部品） =====
        広い画面（横幅 560px 以上）：上から 30px（低い画面は 20px）。左右のボタンを避けて、
          左右に 160px ずつあけて、まん中に出す
        せまい画面（560px より小さい）：ボタンの段より下（上から 92px）に出す。
@@ -191,138 +193,9 @@
     }
 
     /* =====================================================
-       一覧の画面（くるまのカードが並ぶ。スクロールなしの1画面）
+       走る画面（一覧の画面と、左上の「くるまを選ぶ」ボタンの見た目は、
+       共通の部品 kuruma-select.css）
        ===================================================== */
-    /* 画面の大きさごとの値。
-         --list-top：カードの上のはし ／ --side・--bottom：左右と下の余白 ／ --gap：カードのすき間
-         --art-pad：カードの中の余白 ／ --radius：角の丸み ／ --line：ふちの太さ
-       列と段の数は、くるまの台数から JavaScript が計算する */
-    .list {
-      --list-top: 92px;
-      --side: 28px;
-      --bottom: 28px;
-      --gap: 16px;
-      --art-pad: 8px;
-      --radius: 20px;
-      --line: 3px;
-      position: absolute;
-      left: 0;
-      right: 0;
-      /* 上は 6px 広めに取って、そのぶんを内側の余白にする（弾んだカードの上が切れないように） */
-      top: calc(var(--list-top) - 6px);
-      bottom: 0;                     /* 下のはしは画面に合わせる（高さは top と bottom で決まる） */
-      box-sizing: border-box;
-      padding: 6px var(--side) var(--bottom);
-      display: grid;
-      grid-auto-flow: row;           /* 左上から右へ順に並べる（最後の段の余りは左ぞろえ） */
-      gap: var(--gap);
-      overflow: hidden;
-      z-index: 1;                    /* 背景（流れる雲など）より手前 */
-    }
-    /* 縦長の大きい画面 */
-    @media (orientation: portrait) {
-      .list { --side: 20px; --bottom: 20px; --gap: 14px; }
-    }
-    /* 横向きのスマホ */
-    @media (orientation: landscape) and (max-height: 500px) {
-      .list {
-        --list-top: 84px; --side: 12px; --bottom: 8px; --gap: 8px;
-        --art-pad: 3px; --radius: 12px; --line: 2px;
-      }
-    }
-    /* 横向きで、とくに低い画面 */
-    @media (orientation: landscape) and (max-height: 340px) {
-      .list { --list-top: 80px; --side: 10px; --bottom: 6px; --gap: 6px; --radius: 10px; }
-    }
-    /* せまい画面（スマホ縦）：上の文字がボタンの下の段になるので、カードも下げる */
-    @media (max-width: 559.98px) {
-      .list {
-        --list-top: 128px; --side: 8px; --bottom: 8px; --gap: 8px;
-        --art-pad: 3px; --radius: 14px; --line: 2px;
-      }
-    }
-
-    /* くるま1台ぶんのカード（角丸の箱全体がさわれる） */
-    .car-card {
-      -webkit-appearance: none;
-      appearance: none;
-      position: relative;
-      display: block;
-      width: 100%;
-      height: 100%;
-      min-width: 0;
-      min-height: 0;
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      background: #ffffff;
-      border: var(--line) solid #5a3d1e;
-      border-radius: var(--radius);
-      box-shadow: 0 3px 0 rgba(90, 61, 30, 0.18);
-      cursor: pointer;
-    }
-    /* くるまの絵を入れる、カードの内側の箱 */
-    .car-art {
-      position: absolute;
-      left: var(--art-pad);
-      right: var(--art-pad);
-      top: var(--art-pad);
-      bottom: var(--art-pad);
-      pointer-events: none;
-    }
-    /* 図鑑の絵（もとは決まった大きさ）を、縦横の比を保ったまま、内側の箱いっぱいにする */
-    .car-card .kuruma-car {
-      width: 100%;
-      height: 100%;
-    }
-    /* さわったカード：0.3秒で小さく弾む（色は変えない）。弾むあいだは、ほかのカードより手前 */
-    .car-card.pop {
-      z-index: 2;
-      animation: card-pop 0.3s ease-out;
-    }
-    @keyframes card-pop {
-      0%   { transform: scale(1); }
-      33%  { transform: scale(0.92); }
-      66%  { transform: scale(1.06); }
-      100% { transform: scale(1); }
-    }
-    /* 一覧の指マークは、カードより手前に出す */
-    .list-hint {
-      z-index: 2;
-    }
-
-    /* =====================================================
-       走る画面
-       ===================================================== */
-    /* 左上の「くるまを選ぶ」ボタン（子どもが使うので、不透明でしっかり見せる。1回さわるだけ） */
-    .select-btn {
-      -webkit-appearance: none;
-      appearance: none;
-      position: fixed;
-      top: 12px;
-      left: 12px;
-      z-index: 4;
-      width: 64px;
-      height: 60px;
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #ffffff;
-      border: 3px solid #5a3d1e;
-      border-radius: 16px;
-      box-shadow: 0 4px 0 rgba(90, 61, 30, 0.25);
-      cursor: pointer;
-    }
-    .select-btn svg {
-      display: block;
-      width: 50px;
-      height: 44px;
-      pointer-events: none;
-    }
-
     /* くるま全体。4つの箱を重ねて、役割を分けています。
          .car           … 左右の「位置」を受け持つ（右に動く）
          .car-size      … 「大きさ」を受け持つ（小さい画面では縮める）
@@ -353,10 +226,9 @@
       transform-origin: left bottom; /* 縮めるときは左下を基準にする（地面から浮かないように） */
     }
 
-    /* 動きを減らす設定の端末では、雲の流れと、カードの弾みを止める */
+    /* 動きを減らす設定の端末では、雲の流れを止める（カードの弾みは、共通の部品の側で止める） */
     @media (prefers-reduced-motion: reduce) {
       .clouds { animation: none; }
-      .car-card.pop { animation: none; }
     }
   </style>
 </head>
@@ -553,50 +425,10 @@
     <svg class="tuft tuft-right" viewBox="0 0 60 40"><use href="#tuftShape"/></svg>
   </div>
 
-  <!-- ===== 一覧の画面（カードは JavaScript が図鑑から作る） ===== -->
-  <div id="listScreen">
-    <p class="kuruma-message message" id="listMessage">どの くるまに する？</p>
-    <div class="list" id="list"></div>
-  </div>
+  <!-- 一覧の画面と、左上の「くるまを選ぶ」ボタンは、共通の部品 kuruma-select.js が作る -->
 
   <!-- ===== 走る画面（ひとつの くるまを選んだあと） ===== -->
   <div id="driveScreen" hidden>
-    <!-- 左上の「くるまを選ぶ」ボタン（小さなくるまが4台ならんだ絵）。1回さわると一覧に戻る -->
-    <button class="select-btn" id="selectBtn" type="button" aria-label="くるまを えらぶ">
-      <svg viewBox="0 0 50 44" aria-hidden="true" focusable="false">
-        <g stroke="#5a3d1e" stroke-linejoin="round">
-          <!-- 左上：黄 -->
-          <g transform="translate(0.5 1)">
-            <path d="M 1 14 L 1 10 Q 1 8 3 8 L 5 8 Q 7 2 12 2 Q 18 2 19 8 L 20 8 Q 22 8 22 10 L 22 14 Q 22 15 21 15 L 2 15 Q 1 15 1 14 Z" fill="#f7c33c" stroke-width="1.6"/>
-            <path d="M 9 8 Q 9.5 4.5 12.5 4.5 Q 15.5 4.5 16 8 Z" fill="#dff3fc" stroke-width="1.2"/>
-            <circle cx="6.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-            <circle cx="16.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-          </g>
-          <!-- 右上：赤 -->
-          <g transform="translate(26.5 1)">
-            <path d="M 1 14 L 1 10 Q 1 8 3 8 L 5 8 Q 7 2 12 2 Q 18 2 19 8 L 20 8 Q 22 8 22 10 L 22 14 Q 22 15 21 15 L 2 15 Q 1 15 1 14 Z" fill="#e8635a" stroke-width="1.6"/>
-            <path d="M 9 8 Q 9.5 4.5 12.5 4.5 Q 15.5 4.5 16 8 Z" fill="#dff3fc" stroke-width="1.2"/>
-            <circle cx="6.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-            <circle cx="16.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-          </g>
-          <!-- 左下：青 -->
-          <g transform="translate(0.5 23)">
-            <path d="M 1 14 L 1 10 Q 1 8 3 8 L 5 8 Q 7 2 12 2 Q 18 2 19 8 L 20 8 Q 22 8 22 10 L 22 14 Q 22 15 21 15 L 2 15 Q 1 15 1 14 Z" fill="#5aa9e6" stroke-width="1.6"/>
-            <path d="M 9 8 Q 9.5 4.5 12.5 4.5 Q 15.5 4.5 16 8 Z" fill="#dff3fc" stroke-width="1.2"/>
-            <circle cx="6.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-            <circle cx="16.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-          </g>
-          <!-- 右下：緑 -->
-          <g transform="translate(26.5 23)">
-            <path d="M 1 14 L 1 10 Q 1 8 3 8 L 5 8 Q 7 2 12 2 Q 18 2 19 8 L 20 8 Q 22 8 22 10 L 22 14 Q 22 15 21 15 L 2 15 Q 1 15 1 14 Z" fill="#6fbf5a" stroke-width="1.6"/>
-            <path d="M 9 8 Q 9.5 4.5 12.5 4.5 Q 15.5 4.5 16 8 Z" fill="#dff3fc" stroke-width="1.2"/>
-            <circle cx="6.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-            <circle cx="16.5" cy="15.5" r="3" fill="#4a4a4a" stroke-width="1.2"/>
-          </g>
-        </g>
-      </svg>
-    </button>
-
     <!-- 選んだくるまの名前（JavaScript が入れる） -->
     <p class="kuruma-message message name-message" id="nameMessage"></p>
 
@@ -623,12 +455,13 @@
   </button>
   <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
 
-  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 順番と動き の順に読み込む） -->
+  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 順番と動き → くるまを選ぶ の順に読み込む） -->
   <script src="../../shared/kuruma-sound.js"></script>
   <script src="../../shared/kuruma-bgm.js"></script>
   <script src="../../shared/kuruma-touch.js"></script>
   <script src="../../shared/kuruma-cars.js"></script>
   <script src="../../shared/kuruma-stage.js"></script>
+  <script src="../../shared/kuruma-select.js"></script>
 
   <script>
     (function () {
@@ -637,22 +470,14 @@
       var K = window.Kuruma;
 
       // ===== 設定（数字を変えると動きが変わります） =====
-      var FIRST_ID = "shovel";         // 一覧のいちばん左上に置くくるま
-      var SELECT_TIME = 300;           // カードをさわってから、走る画面に替わるまで（ミリ秒）
-      var GUARD_TIME = 500;            // 画面が替わった直後、さわっても何もしない時間（ミリ秒）
       var TAPS_TO_END = 6;             // だいたい何回さわると右はしに着くか
       var MIN_STEP = 40;               // 1歩の最低の長さ（px。せまい画面では、6回より少なく着く）
-      var TRIM_PAD = 6;                // 一覧の絵：まわりの空きを切りつめるときに残す、ゆとり（絵の中の長さ）
       var HOME_URL = "../../index.html"; // トップ画面
       var START_X = K.stage.START_X;     // スタート地点（左から 20px）
       var MOVE_TIME = K.stage.MOVE_TIME; // ふつうの1歩の時間（0.6秒）
 
       // ページの部品を取り出す
-      var listScreen = document.getElementById("listScreen");   // 一覧の画面
-      var listMessage = document.getElementById("listMessage"); // 一覧の上の文字
-      var list = document.getElementById("list");               // カードを並べる箱
       var driveScreen = document.getElementById("driveScreen"); // 走る画面
-      var selectBtn = document.getElementById("selectBtn");     // くるまを選ぶボタン
       var nameMessage = document.getElementById("nameMessage"); // くるまの名前
       var carBox = document.getElementById("car");              // 位置の箱
       var carSize = document.getElementById("carSize");         // 大きさの箱
@@ -669,7 +494,6 @@
       var scene = "list";   // いまの場面（list・selecting・play・edge・leave・enter）
       var car = null;       // 走る画面のくるま（図鑑が作ったもの。一覧の画面では null）
       var scale = 1;        // 走るくるまの大きさ（1 = もとの大きさ）
-      var ignoreUntil = 0;  // この時刻までは、さわっても何もしない
       var leaveTimer = null; // 走りぬけが終わる予約
       var enterTimer = null; // 戻って到着する予約
 
@@ -685,100 +509,7 @@
       }
 
       // =====================================================
-      // 一覧の画面
-      // =====================================================
-
-      // くるまの順番：先頭は FIRST_ID。そのあとは図鑑に登録した順（図鑑が増えたら、自動で一覧に出る）
-      var ids = K.cars.list().filter(function (id) { return id !== FIRST_ID; });
-      if (K.cars.get(FIRST_ID)) ids.unshift(FIRST_ID);
-
-      // 1台に1枚ずつ、カードを作る
-      var cardCars = [];    // 一覧に入れた絵
-      var cards = ids.map(function (id) {
-        var picture = K.cars.create(id);
-        var button = document.createElement("button");
-        button.type = "button";
-        button.className = "car-card";
-        button.setAttribute("data-id", id);
-        button.setAttribute("aria-label", picture.name);
-        var art = document.createElement("span");
-        art.className = "car-art";
-        art.appendChild(picture.el);
-        button.appendChild(art);
-        list.appendChild(button);
-        cardCars.push(picture);
-        return button;
-      });
-
-      // 絵のまわりの空いたところ（背の低いくるまの上の空きなど）を切りつめて、カードのまん中に大きく見せる。
-      // もとの枠より外へは広げない。大きさが測れないときは、もとの枠のまま
-      function trimArt(picture) {
-        if (!picture.el.getBBox) return;
-        var box;
-        try { box = picture.el.getBBox(); } catch (e) { return; }  // 失敗しても、準備は止めない
-        if (!box.width || !box.height) return;
-        var x0 = Math.max(0, box.x - TRIM_PAD);
-        var y0 = Math.max(0, box.y - TRIM_PAD);
-        var x1 = Math.min(picture.width, box.x + box.width + TRIM_PAD);
-        var y1 = Math.min(picture.height, box.y + box.height + TRIM_PAD);
-        if (x1 <= x0 || y1 <= y0) return;
-        picture.el.setAttribute("viewBox", x0 + " " + y0 + " " + (x1 - x0) + " " + (y1 - y0));
-      }
-
-      // 列と段の数を、台数と画面の向きから決める
-      //   縦長：32台までは4列、33台からは5列
-      //   横長：4段のまま、列を増やす（6列より少なくはしない）
-      function layoutList() {
-        var count = cards.length;
-        var cols, rows;
-        if (window.innerHeight >= window.innerWidth) {
-          cols = count <= 32 ? 4 : 5;
-          rows = Math.ceil(count / cols);
-        } else {
-          rows = 4;
-          cols = Math.max(6, Math.ceil(count / rows));
-        }
-        list.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
-        list.style.gridTemplateRows = "repeat(" + rows + ", minmax(0, 1fr))";
-      }
-
-      // 一覧の指マーク：先頭のカードを指す
-      var listHint = K.touch.createHint();
-      listHint.classList.add("list-hint");
-      listScreen.appendChild(listHint);
-      var listHintTimer = K.touch.hintTimer(function () {
-        if (scene === "list") {
-          placeListHint();
-          K.touch.showHint(listHint);
-        }
-      });
-
-      function placeListHint() {
-        var r = cards[0].getBoundingClientRect();
-        var tipX = r.left + r.width * 0.68;    // 指先（画面の左から。絵がかくれないように右下寄り）
-        var tipY = r.top + r.height * 0.75;    // 指先（画面の上から）
-        var fit = K.touch.hintFit(tipX, tipY, [listMessage, homeBtn, muteBtn]);
-        // 小さいカードでは、指マークも小さくする。小さくしたぶん、下げる量も減らす
-        var size = Math.min(fit.scale, Math.max(K.touch.HINT_MIN_SCALE, r.height / 130));
-        var drop = Math.max(0, fit.drop - K.touch.HINT_HEIGHT * (fit.scale - size));
-        listHint.style.setProperty("--hs", size);
-        listHint.style.left = (tipX - K.touch.HINT_TIP_X * size) + "px";
-        listHint.style.top = (tipY + drop - K.touch.HINT_HEIGHT * size) + "px";
-      }
-
-      // カードをさわった：弾んで「ピポッ♪」。少し待ってから、走る画面へ
-      function selectCar(card) {
-        setScene("selecting");
-        card.classList.add("pop");
-        K.sound.playArrive();
-        setTimeout(function () {
-          card.classList.remove("pop");   // 一覧に戻ったとき、もう一度弾まないように外す
-          showDrive(card.getAttribute("data-id"));
-        }, SELECT_TIME);
-      }
-
-      // =====================================================
-      // 走る画面
+      // 走る画面（一覧の画面は、共通の部品 kuruma-select.js が受け持つ）
       // =====================================================
 
       // 指マーク：位置の箱の中で、大きさの箱の外に置く
@@ -824,7 +555,7 @@
         var groundTop = carBox.getBoundingClientRect().bottom;  // くるまの下のはし（画面の上から）
         var tipX = mover.x + tip.x * scale;                     // 指先（画面の左から。動いている途中なら行き先）
         var tipY = groundTop - fromBottom;                      // 指先（画面の上から）
-        var fit = K.touch.hintFit(tipX, tipY, [nameMessage, selectBtn, homeBtn, muteBtn]);
+        var fit = K.touch.hintFit(tipX, tipY, [nameMessage, picker.button, homeBtn, muteBtn]);
         driveHint.style.setProperty("--hs", fit.scale);
         driveHint.style.left = (tip.x * scale - K.touch.HINT_TIP_X * fit.scale) + "px";
         driveHint.style.bottom = (fromBottom - fit.drop) + "px";
@@ -914,11 +645,8 @@
       // 画面の切りかえ
       // =====================================================
 
-      // 一覧 → 走る画面
+      // 一覧 → 走る画面（カードが弾み終わったら、共通の部品が呼ぶ。選ぶボタンは、もう出ている）
       function showDrive(id) {
-        listHintTimer.stop();
-        K.touch.hideHint(listHint);
-        listScreen.hidden = true;
         driveScreen.hidden = false;
 
         car = K.cars.create(id);
@@ -933,7 +661,6 @@
         placeHint();
         K.touch.showHint(driveHint);       // 入った直後は、指マークが出ている
         waiter.later();                    // 1.5秒たったら、ぷるぷる
-        ignoreUntil = performance.now() + GUARD_TIME;
       }
 
       // 走る画面の後片づけ（走りぬけ中・戻り中でも同じ）
@@ -952,53 +679,33 @@
         car = null;
       }
 
-      // 走る画面 → 一覧
-      function showList() {
+      // 走る画面 → 一覧（選ぶボタンがさわられたら、共通の部品が呼ぶ。このあと部品が一覧を出す）
+      function closeDrive() {
         cleanupDrive();
         driveScreen.hidden = true;
-        listScreen.hidden = false;
         document.body.removeAttribute("data-car");
-        setScene("list");
-        layoutList();
-        placeListHint();
-        K.touch.showHint(listHint);        // 戻った直後は、指マークが出ている
-        ignoreUntil = performance.now() + GUARD_TIME;
       }
+
+      // ===== くるまを選ぶ（一覧の画面と、左上の「くるまを選ぶ」ボタン。共通の部品） =====
+      var picker = K.select.create({
+        avoid: [homeBtn, muteBtn],         // 一覧の指マークが避けるもの
+        onScene: setScene,                 // 場面が list・selecting になる
+        onSelect: showDrive,
+        onBack: closeDrive
+      });
 
       // ===== 画面のどこかに指がふれた瞬間（ここ1か所で受けて、場面ごとに分ける） =====
       // （大人用のボタンへのタッチと、2本目からの指は、共通の部品が はぶいてくれる）
       K.touch.onTap(function (e) {
-        if (performance.now() < ignoreUntil) return;  // 画面が替わった直後は、何もしない
-        if (scene === "selecting") return;            // カードが弾んでいるあいだは、何もしない
-        var target = e.target;
-
-        if (scene === "list") {
-          listHintTimer.stop();
-          K.touch.hideHint(listHint);
-          var card = target.closest(".car-card");
-          if (card) {
-            selectCar(card);
-          } else {
-            listHintTimer.restart();       // カード以外：指マークを消すだけ（5秒でまた出る）
-          }
-          return;
-        }
-
-        // ここからは走る画面
-        if (target.closest("#selectBtn")) {
-          showList();                      // 音は鳴らさず、くるまも進めずに、一覧へ
-          return;
-        }
-        driveTap();
+        // 画面が替わった直後・一覧の画面・選ぶボタンは、くるまを選ぶ部品が受け持つ
+        if (picker.tap(e.target)) return;
+        driveTap();                        // ここからは走る画面
       });
 
       // ===== 画面の大きさ・回転が変わったとき =====
       K.touch.onViewportChange(function () {
-        if (scene === "list") {
-          layoutList();
-          placeListHint();
-        } else if (scene === "selecting") {
-          layoutList();
+        if (picker.isOpen()) {
+          picker.refit();
         } else {
           refit();
         }
@@ -1008,8 +715,8 @@
       // 音を消す・出すを切りかえたら、ボタンの大きさ（52px ↔ 64px）が変わるので、指マークの場所を計算し直す。
       // 押しているあいだの拡大が戻りきった 0.25秒あとにも、もう一度計算する
       function replaceHint() {
-        if (scene === "list") placeListHint();
-        else if (isParked()) placeHint();
+        picker.replaceHint();              // 一覧の指マーク
+        if (isParked()) placeHint();       // 走る画面の指マーク
       }
       K.touch.setupMuteButton(muteBtn, function () {
         replaceHint();
@@ -1018,10 +725,7 @@
       K.touch.setupHomeButton(homeBtn, HOME_URL);
 
       // ===== 最初の準備（一覧の画面から始まる） =====
-      layoutList();
-      cardCars.forEach(trimArt);
-      placeListHint();
-      K.touch.showHint(listHint);          // ページを開いたときは、指マークが出ている
+      picker.open();                       // 一覧を出す（指マークも出る）
     })();
   </script>
 
