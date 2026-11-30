@@ -239,10 +239,13 @@
     .kuruma-car.kage { fill: #3a3f4b; }
     .kuruma-car.kage [fill]:not([fill="none"]) { fill: #3a3f4b; }
     .kuruma-car.kage [stroke]:not([stroke="none"]) { stroke: #3a3f4b; }
-    /* くるまの本体でないもの（地面の影・ランプの光の輪・土の山）は出さない */
+    /* くるまの本体でないもの（地面の影・ランプの光の輪・土の山・雪・湯気）は出さない。
+       雪と湯気は、ふだんから見えないが、念のため ここでも消しておく */
     .kuruma-car.kage [data-part="shadow"],
     .kuruma-car.kage [data-part="glow"],
-    .kuruma-car.kage [data-part="dirt"] { display: none; }
+    .kuruma-car.kage [data-part="dirt"],
+    .kuruma-car.kage [data-part="snow"],
+    .kuruma-car.kage [data-part="steam"] { display: none; }
     .kuruma-car.kage,
     .kuruma-car.kage [fill],
     .kuruma-car.kage [stroke] {
@@ -395,7 +398,7 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは画面の px）
       // =====================================================
-      var CAR_IDS = K.cars.list();   // 図鑑の全部の くるま（24台）
+      var CAR_IDS = K.cars.list();   // 図鑑の全部の くるま（30台）
 
       // 同じ組に入れない組み合わせ（かげの形が似ているもの・主な色がかぶるもの）。
       // 3本目「このくるまなーんだ？」と同じ表
@@ -455,7 +458,45 @@
         ["mail", "ambulance"],
         ["mail", "bus"],
         ["mail", "taxi"],
-        ["mail", "police"]
+        ["mail", "police"],
+        // 30台にしたときに足した組（色が同じ）
+        ["lifttruck", "forklift"],
+        ["backhoe", "dump"],
+        ["backhoe", "tow"],
+        ["backhoe", "bus"],
+        ["snowplow", "fire"],
+        ["snowplow", "doubledecker"],
+        ["snowplow", "mail"],
+        ["kinderbus", "wingtruck"],
+        ["paver", "garbage"],
+        ["paver", "tractor"],
+        // 30台にしたときに足した組（形が似ている）
+        ["lifttruck", "crane"],
+        ["lifttruck", "fire"],
+        ["lifttruck", "tow"],
+        ["kitchencar", "mail"],
+        ["kitchencar", "ambulance"],
+        ["kitchencar", "wingtruck"],
+        ["kitchencar", "garbage"],
+        ["backhoe", "loader"],
+        ["backhoe", "shovel"],
+        ["backhoe", "bulldozer"],
+        ["backhoe", "tractor"],
+        ["backhoe", "grader"],
+        ["snowplow", "bulldozer"],
+        ["snowplow", "loader"],
+        ["snowplow", "tractor"],
+        ["snowplow", "grader"],
+        ["snowplow", "backhoe"],
+        ["kinderbus", "bus"],
+        ["kinderbus", "doubledecker"],
+        ["kinderbus", "ambulance"],
+        ["kinderbus", "mail"],
+        ["kinderbus", "kitchencar"],
+        ["paver", "roller"],
+        ["paver", "bulldozer"],
+        ["paver", "dump"],
+        ["paver", "forklift"]
       ];
       // 7組め以降は、似た形の組も少し入れる。上の表のうち、形で見分けやすい この3組だけ
       var SIMILAR_PAIRS = [
