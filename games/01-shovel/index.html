@@ -167,7 +167,9 @@
        広い画面（横幅 560px 以上）：上から 30px（低い画面は 20px）。左右のボタンを避けて、
          左右に 160px ずつあけて、まん中に出す
        せまい画面（560px より小さい）：ボタンの段より下（上から 92px）に出す。
-         名前は、一覧の文字より少し大きくする（いちばん長い10文字でも1行に入る大きさ） */
+         名前は、一覧の文字より少し大きくする。
+         長い名前（いちばん長くて13文字）が1行に入らないときは、JavaScript の fitMessage() で
+         入る大きさまで小さくする（下限 12px） */
     .message {
       position: absolute;
       left: 0;
@@ -475,6 +477,7 @@
       var HOME_URL = "../../index.html"; // トップ画面
       var START_X = K.stage.START_X;     // スタート地点（左から 20px）
       var MOVE_TIME = K.stage.MOVE_TIME; // ふつうの1歩の時間（0.6秒）
+      var MIN_MSG_FONT = 12;           // くるまの名前を縮めるときの下限（px）
 
       // ページの部品を取り出す
       var driveScreen = document.getElementById("driveScreen"); // 走る画面
@@ -544,6 +547,21 @@
       // x にいるとき、次の1歩が画面からはみ出すなら edge、おさまるなら play
       function decideEdge(x) {
         setScene(fits(x + stepLength()) ? "play" : "edge");
+      }
+
+      // ----- くるまの名前の大きさ -----
+      // 名前が1行に入らないときは、入る大きさに小さくする（入るときは CSS の大きさのまま）。
+      // 左右の余白（ボタンをよける分）の内側におさめる。「- 8」は、白いふちどりの分のゆとり
+      function fitMessage() {
+        nameMessage.style.fontSize = "";   // いったん CSS の大きさに戻してから、はばを測る
+        var cs = window.getComputedStyle(nameMessage);
+        var avail = nameMessage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+        var range = document.createRange();
+        range.selectNodeContents(nameMessage);
+        var w = range.getBoundingClientRect().width;
+        if (avail > 0 && w > avail) {
+          nameMessage.style.fontSize = Math.max(MIN_MSG_FONT, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
+        }
       }
 
       // ----- 指マークの場所 -----
@@ -631,6 +649,7 @@
       // （leave・enter のあいだは、場面を書きかえず、移動やタイマーも作り直さない）
       function refit() {
         if (car === null) return;
+        fitMessage();            // 画面のはばに合わせて、名前の大きさも決め直す（指マークの場所より先）
         updateSize();
         if (isParked()) {
           if (mover.x + carWidth() > window.innerWidth) {
@@ -653,6 +672,7 @@
         carWobble.appendChild(car.el);
         carBox.style.width = car.width + "px";
         nameMessage.textContent = car.name;
+        fitMessage();                      // 長い名前は、1行に入る大きさにする
         document.body.setAttribute("data-car", id);
 
         updateSize();
