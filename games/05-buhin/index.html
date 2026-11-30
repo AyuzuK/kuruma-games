@@ -467,20 +467,34 @@
         mail:      { label: "tire", names: ["tire"], nth: 1,
                      hole: { shape: "circle", x: 215, y: 192, r: 28 } },
         shirobai:  { label: "tire", names: ["tire"], nth: 1,
-                     hole: { shape: "circle", x: 205, y: 189, r: 31 } }
+                     hole: { shape: "circle", x: 205, y: 189, r: 31 } },
+        // ---- ここから、30台にするときに足した6台 ----
+        lifttruck: { label: "boom", names: ["boom", "basket"],    // わくは、運転席（x 214 から右）に かからない幅
+                     hole: { shape: "rect", x: 44, y: 46, w: 168, h: 110 } },
+        kitchencar: { label: "topper", names: ["topper"],    // 屋根の上の食パンのかざり
+                     hole: { shape: "rect", x: 76, y: 20, w: 68, h: 50 } },
+        backhoe:   { label: "digarm", names: ["digarm"],
+                     hole: { shape: "rect", x: 12, y: 52, w: 74, h: 142 } },
+        snowplow:  { label: "blower", names: ["blower"], extra: ["snow"],    // 雪（ふだん見えない）も、いっしょに外す
+                     hole: { shape: "rect", x: 200, y: 34, w: 92, h: 180 } },
+        kinderbus: { label: "tire", names: ["tire"], nth: 1,
+                     hole: { shape: "circle", x: 224, y: 192, r: 27 } },
+        paver:     { label: "hopper", names: ["hopper"],
+                     hole: { shape: "rect", x: 192, y: 124, w: 112, h: 48 } }
       };
-      // 出題に使う24台（今の12台のあとに、足した12台）
+      // 出題に使う30台（はじめの12台のあとに、足した12台、そのあとに足した6台）
       var CAR_IDS = ["fire", "mixer", "crane", "police", "dump", "bulldozer", "shovel", "garbage",
                      "tanker", "taxi", "sports", "roller",
                      "tow", "grader", "ambulance", "bus", "doubledecker", "tractor",
-                     "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai"];
+                     "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
 
-      // タイヤの台（足りない部品がタイヤの6台）。タイヤのカードは1問に1枚まで、丸いわくの問題には出さない
-      var TIRE_IDS = ["ambulance", "bus", "doubledecker", "tractor", "mail", "shirobai"];
-      // 四角いわくの問題で、まちがい役の候補にするタイヤの台数（毎問 6台から選ぶ。出る割合を おさえるため）
+      // タイヤの台（足りない部品がタイヤの7台）。タイヤのカードは1問に1枚まで、丸いわくの問題には出さない
+      var TIRE_IDS = ["ambulance", "bus", "doubledecker", "tractor", "mail", "shirobai", "kinderbus"];
+      // 四角いわくの問題で、まちがい役の候補にするタイヤの台数（毎問 7台から選ぶ。出る割合を おさえるため）
       var TIRE_IN_POOL = 1;
 
-      // 同じ3択に入れない組み合わせ（その「？」の場所に合いそうに見える・形が似る組）。56組。
+      // 同じ3択に入れない組み合わせ（その「？」の場所に合いそうに見える・形が似る組）。93組。
       // 図鑑の名前を、そのまま部品の名前として使う（1台に部品は1つなので）。
       // まとまりの どの2つも組にするときは、下の allPairs で作る
       function allPairs(list) {
@@ -493,8 +507,8 @@
       var NG_PAIRS = [].concat(
         // トラックの台の上の大きなもの（荷台・ドラム・タンク・荷物の箱・上の台）：どれも からっぽの場所にのりそう（10組）
         allPairs(["dump", "mixer", "tanker", "wingtruck", "carrier"]),
-        // 前の道具（ブレード・アーム・バケット・つめ）：くるまの前が からっぽのとき どれも合いそう（6組）
-        allPairs(["bulldozer", "shovel", "loader", "forklift"]),
+        // 前の道具（ブレード・アーム・バケット・つめ・雪の箱・材料の箱）：くるまの前が からっぽのとき どれも合いそう（15組）
+        allPairs(["bulldozer", "shovel", "loader", "forklift", "snowplow", "paver"]),
         [
           ["grader", "bulldozer"],   // 同じような、土をけずる刃
           ["grader", "loader"],      // 同じ
@@ -504,9 +518,24 @@
           ["police", "taxi"],        // どちらも、屋根の上の小さな光るもの
           ["fire", "carrier"]        // どちらも、屋根の上にのる長いもの
         ],
-        // タイヤどうし：タイヤのカードが1問に2枚出ないように（15組）
+        // 長いうで（こうしょさぎょうしゃの うでと かご）と、うで・はしご・長い台（6組）
+        [
+          ["lifttruck", "fire"], ["lifttruck", "crane"], ["lifttruck", "tow"],
+          ["lifttruck", "shovel"], ["lifttruck", "backhoe"], ["lifttruck", "carrier"]
+        ],
+        // うしろの掘るうでと、うで・道具（7組。雪の箱・つめは、縦に長い形が似る）
+        [
+          ["backhoe", "tow"], ["backhoe", "shovel"], ["backhoe", "crane"],
+          ["backhoe", "loader"], ["backhoe", "bulldozer"],
+          ["backhoe", "snowplow"], ["backhoe", "forklift"]
+        ],
+        // 食パンのかざりと、屋根の上の黄色いあんどん（1組）
+        [["kitchencar", "taxi"]],
+        // 材料の箱と、トラックの台の上の大きなもの（5組）
+        ["dump", "mixer", "tanker", "wingtruck", "carrier"].map(function (id) { return ["paver", id]; }),
+        // タイヤどうし：タイヤのカードが1問に2枚出ないように（21組）
         allPairs(TIRE_IDS),
-        // タイヤ × 丸いわくに合いそうな部品（ランプ・あんどん・前のローラー）：18組
+        // タイヤ × 丸いわくに合いそうな部品（ランプ・あんどん・前のローラー）：21組
         (function () {
           var out = [];
           for (var i = 0; i < TIRE_IDS.length; i++) {
@@ -564,6 +593,7 @@
       var MIN_STEP = 40;         // 1歩の長さの最低（走る時間の計算のもと）
       var STEP_DIV = 6;          // 1歩の長さ ＝ 画面の横幅 ÷ これ
       var MSG_FADE = 250;        // 上の文字が消える時間・出る時間（それぞれ）
+      var MIN_MSG_FONT = 12;     // 上の文字を縮めるときの下限
       var TITLE_TEXT = "たりないのは どれ？";   // ふだんの上の文字
 
       // =====================================================
@@ -688,7 +718,7 @@
       // =====================================================
       function createQuiz(rand) {
         rand = typeof rand === "function" ? rand : Math.random;   // 乱数の関数が渡されないときは Math.random
-        var carBag = C.bag(CAR_IDS, rand);           // 24台を1回ずつ（袋）。同じくるまは続かない
+        var carBag = C.bag(CAR_IDS, rand);           // 30台を1回ずつ（袋）。同じくるまは続かない
         var placer = C.places(rand, 3);              // 正解の場所（3回続けて同じにしない）
         var prevSet = null;                          // 前の問題の3枚の組
         var recent = [];                             // 最近6問の3枚の組（出た回数を数える）
@@ -789,9 +819,22 @@
       var msgTimer = null;
       var msgFadeTimer = null;
 
+      // 文字が1行に入る大きさに、小さくする（入るときは CSS の大きさのまま）。長い名前の くるまのため
+      function fitMessage() {
+        message.style.fontSize = "";
+        var cs = window.getComputedStyle(message);
+        var avail = message.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+        var range = document.createRange();
+        range.selectNodeContents(message);
+        var w = range.getBoundingClientRect().width;
+        if (avail > 0 && w > avail) {
+          message.style.fontSize = Math.max(MIN_MSG_FONT, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
+        }
+      }
       function swapMessage(text, kind) {
         message.textContent = text;
         message.setAttribute("data-showing", kind);
+        fitMessage();
         if (reduced()) {
           message.style.transition = "none";
           message.style.opacity = "1";
@@ -1599,12 +1642,13 @@
       // 画面の大きさ・回転が変わったとき
       // ask のときだけ並べ直す（correct・leave・enter のあいだは、作り直さない）
       // =====================================================
-      K.touch.onViewportChange(function () {
+      // 上の文字の大きさは、どの場面でも合わせ直す（並べ方の計算は 文字の下のはしを使うので、先に合わせる）
+      function onResize() {
+        fitMessage();
         if (scene === "ask") refit();
-      });
-      window.addEventListener("load", function () {
-        if (scene === "ask") refit();
-      });
+      }
+      K.touch.onViewportChange(onResize);
+      window.addEventListener("load", onResize);
 
       // =====================================================
       // 大人用のボタン
@@ -1622,6 +1666,7 @@
       // =====================================================
       // 最初の準備：1問目は、もう並んでいる形で始める（入ってくる動きはしない）
       // =====================================================
+      fitMessage();
       buildStage(quiz.next());
       target.mover.moveTo(L.carX, 0);
       for (var n = 0; n < 3; n++) choices[n].mover.moveTo(stopX(n), 0);
