@@ -464,12 +464,13 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります。時間はミリ秒）
       // =====================================================
-      // 図鑑の24台（図鑑の順）
+      // 図鑑の30台（図鑑の順）
       var CAR_IDS = ["mixer", "dump", "bulldozer", "garbage", "shovel", "fire", "ambulance", "crane", "police",
                      "grader", "tanker", "tractor", "taxi", "tow", "sports", "roller", "bus", "doubledecker",
-                     "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai"];
+                     "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
 
-      // 同じ面に出さない組み合わせ（色が同じ・形が似ているくるま）。3本目と同じ56組。
+      // 同じ面に出さない組み合わせ（色が同じ・形が似ているくるま）。3本目と同じ92組。
       // 同じ面に似たくるまがいると、めくったときに「同じかな？」と迷い、細かい部品のちがいを見くらべる遊びになるため
       var NG_PAIRS = [
         ["dump", "garbage"], ["ambulance", "police"], ["dump", "fire"], ["garbage", "fire"],
@@ -490,7 +491,19 @@
         ["forklift", "loader"], ["wingtruck", "garbage"], ["wingtruck", "dump"], ["wingtruck", "tanker"],
         ["wingtruck", "fire"], ["wingtruck", "bus"], ["wingtruck", "mail"], ["carrier", "tow"],
         ["carrier", "fire"], ["carrier", "wingtruck"], ["carrier", "tanker"], ["mail", "ambulance"],
-        ["mail", "bus"], ["mail", "taxi"], ["mail", "police"]
+        ["mail", "bus"], ["mail", "taxi"], ["mail", "police"],
+        // 30台にしたときに足した組（色が同じ）
+        ["lifttruck", "forklift"], ["backhoe", "dump"], ["backhoe", "tow"], ["backhoe", "bus"],
+        ["snowplow", "fire"], ["snowplow", "doubledecker"], ["snowplow", "mail"], ["kinderbus", "wingtruck"],
+        ["paver", "garbage"], ["paver", "tractor"],
+        // 30台にしたときに足した組（形が似ている）
+        ["lifttruck", "crane"], ["lifttruck", "fire"], ["lifttruck", "tow"], ["kitchencar", "mail"],
+        ["kitchencar", "ambulance"], ["kitchencar", "wingtruck"], ["kitchencar", "garbage"], ["backhoe", "loader"],
+        ["backhoe", "shovel"], ["backhoe", "bulldozer"], ["backhoe", "tractor"], ["backhoe", "grader"],
+        ["snowplow", "bulldozer"], ["snowplow", "loader"], ["snowplow", "tractor"], ["snowplow", "grader"],
+        ["snowplow", "backhoe"], ["kinderbus", "bus"], ["kinderbus", "doubledecker"], ["kinderbus", "ambulance"],
+        ["kinderbus", "mail"], ["kinderbus", "kitchencar"], ["paver", "roller"], ["paver", "bulldozer"],
+        ["paver", "dump"], ["paver", "forklift"]
       ];
 
       // カードの大きさ（カードの座標。画面の大きさに合わせて、率 cs で伸び縮みする）
@@ -583,7 +596,7 @@
       //   createDeck(rand).next() が { cars: [図鑑の名前…], order: [カードの並び] } を返す。
       //   1回目は2台（4枚）、2回目から3台（6枚）。同じくるまが2面続けて出ない。
       //   主役の1台は「これまでに出た回数がいちばん少ない くるま」（同じ回数なら rand で1つ）。
-      //   こうすると、24台すべてが 24面以内に1回は出る。
+      //   こうすると、30台すべてが 30面以内に1回は出る。
       //   ほかの1〜2台は、共通の部品 pick() で選ぶ（どの2台も NG_PAIRS にならない）。
       //   乱数は、すべて引数の rand を通す（決まった並びを渡せば、同じ結果になる）
       // =====================================================
