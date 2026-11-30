@@ -350,12 +350,13 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります）
       // =====================================================
-      // 図鑑の24台（図鑑の順）。新しい6台（ホイールローダー・フォークリフト・ウイングトラック・カーキャリアー・
-      // ゆうびんしゃ・しろバイ）のうち、場面の正解になるのは ホイールローダー・フォークリフト・ゆうびんしゃ。
-      // ほかの3台は、まちがいの くるまとして出る
+      // 図鑑の30台（図鑑の順）。場面の正解になるのは21台。
+      // ほかの9台（ミキサーしゃ・ダンプカー・タンクローリー・トラクター・スポーツカー・ウイングトラック・
+      // カーキャリアー・しろバイ・きっちんかー）は、まちがいの くるまとして出る
       var CAR_IDS = ["mixer", "dump", "bulldozer", "garbage", "shovel", "fire", "ambulance", "crane", "police",
                      "grader", "tanker", "tractor", "taxi", "tow", "sports", "roller", "bus", "doubledecker",
-                     "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai"];
+                     "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
 
       // 同じ3択に入れない組み合わせ：図鑑の主な色（color）が同じ2台。図鑑から作る（手で書かない）
       var COLOR_PAIRS = (function () {
@@ -403,7 +404,7 @@
       var REDUCED_FADE = 450;    // 動きを減らす設定：行く・出るの ふわっと の時間（合わせて DRIVE_IN と同じ）
       var REDUCED_LEAVE = 500;   // 動きを減らす設定：走りさりの代わりに その場で消える時間
       var HINT_TEXT_DELAY = 8000;  // 問題が出てから、ヒントの文字を出すまで（さわっていても、いなくても同じ。1問に1回）
-      var MIN_HINT_FONT = 14;    // ヒントの文字の大きさの下限（せまい画面では、横に入る大きさまで小さくする）
+      var MIN_HINT_FONT = 14;    // ヒントの文字・くるまの名前の大きさの下限（せまい画面では、横に入る大きさまで小さくする）
       var NUDGE_TIME = 8000;     // 2問目から：さわらないでいると「えらんでね」を1回出すまで
       var MIN_STEP = 40;         // 1歩の長さの最低（走る時間の計算のもと）
       var STEP_DIV = 6;          // 1歩の長さ ＝ 画面の横幅 ÷ これ
@@ -509,7 +510,7 @@
       }
 
       // ----- 人（足もとが (0, 0)）。体と頭と髪は base、腕と顔は before／after に分ける -----
-      //   o … { shirt, pants, skin, hair, hat, legs }
+      //   o … { shirt, pants, skin, hair, hat, kinder, legs }（kinder は ようちえんの 黄色い ぼうし）
       function hBody(o) {
         var skin = o.skin || "#f6d2b0";
         var pants = o.pants || "#5b78b8";
@@ -525,6 +526,11 @@
                '<rect x="-16" y="-67" width="32" height="6" rx="3" fill="#2f4f85"/>';
         } else {
           s += '<path d="M -13 -61 A 13 13 0 0 1 13 -61 Q 0 -72 -13 -61 Z" fill="' + (o.hair || "#6b4a2f") + '"/>';
+        }
+        if (o.kinder) {
+          // 黄色い まるい ぼうし（まゆ・目にかからない高さ）
+          s += '<path d="M -13 -67 Q -13 -82 0 -82 Q 13 -82 13 -67 Z" fill="#f7d548"/>' +
+               '<rect x="-17" y="-70" width="34" height="5" rx="2.5" fill="#f7d548"/>';
         }
         return s + '</g>';
       }
@@ -568,7 +574,7 @@
         return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')">' + inner + '</g>';
       }
 
-      // ----- くるまに のっていく人（お客さん・バスていの みんな）-----
+      // ----- くるまに のっていく人（お客さん・バスていの みんな・ようちえんの こども）-----
       //   場面（まっているところ）と、くるまの まどの中（のったところ）で、同じ服・同じ髪にする
       var OKYAKU_LOOK = { shirt: "#f7d548", pants: "#4a90d9" };
       var BUS_PPL = [      // おとな2人（s 1.0）・こども2人（s 0.78）
@@ -577,17 +583,23 @@
         { x: 388, s: 1.0,  o: { shirt: "#4a90d9", pants: "#6b5a4a", hair: "#4a3326", skin: "#e9b98f" } },
         { x: 432, s: 0.78, o: { shirt: "#5cb85c", pants: "#5b78b8", hair: "#6b4a2f" } }
       ];
+      var KINDER_PPL = [   // ようちえんの こども3人（黄色い ぼうし・水色の スモック）。rs は まどの中での大きさ
+        { x: 264, s: 0.9, rs: 0.74, o: { shirt: "#8cc7ee", pants: "#5b78b8", hair: "#4a3326", kinder: true } },
+        { x: 303, s: 0.9, rs: 0.74, o: { shirt: "#8cc7ee", pants: "#7a8f5a", hair: "#6b4a2f", skin: "#e9b98f", kinder: true } },
+        { x: 342, s: 0.9, rs: 0.74, o: { shirt: "#8cc7ee", pants: "#6b5a4a", hair: "#8a5a30", kinder: true } }
+      ];
       // くるまの まど（図鑑の絵の座標：x, y, 横, 縦, 角の丸み）。のる人の顔は、ここに重ねて、まどの形で切りとる。
-      // 並びは、のる人の順（おとな・こども・おとな・こども）に合わせる
+      // 並びは、のる人の順（BUS_PPL は おとな・こども・おとな・こども）に合わせる
       var RIDE_WINDOWS = {
         taxi: [[97, 108, 34, 28, 6]],                                                        // うしろのドアの窓
         bus: [[40, 74, 31, 48, 5], [76, 74, 31, 48, 5], [112, 74, 31, 48, 5], [148, 74, 31, 48, 5]],
-        doubledecker: [[82, 96, 42, 40, 5], [72, 34, 36, 40, 5], [134, 96, 42, 40, 5], [156, 34, 36, 40, 5]]   // 下・上・下・上
+        doubledecker: [[82, 96, 42, 40, 5], [72, 34, 36, 40, 5], [134, 96, 42, 40, 5], [156, 34, 36, 40, 5]],   // 下・上・下・上
+        kinderbus: [[24, 84, 36, 40, 11], [66, 84, 36, 40, 11], [108, 84, 36, 40, 11]]       // 横の丸い窓3つ
       };
       // まどの中の人1人（上半身。まどの形で切りとる。clipPath の id は uid で作るたびに変える）
       function riderSvg(win, who, uid) {
         var kid = who.s < 1;
-        var sc = kid ? 0.62 : 0.8;
+        var sc = who.rs || (kid ? 0.62 : 0.8);
         var cx = win[0] + win[2] / 2;
         var cy = win[1] + win[3] * (kid ? 0.6 : 0.46);        // 頭のまん中
         var o = {};
@@ -619,9 +631,9 @@
       }
 
       // =====================================================
-      // 場面12こ（SCENES）
+      // 場面15こ（SCENES）
       //   id      … 場面の名前（<body data-case>）
-      //   answers … 助けられる くるま（図鑑の名前）。2台のときは、1問に1台だけ正解として出す
+      //   answers … 助けられる くるま（図鑑の名前）。2台より多いときは、1問に1台だけ正解として出す
       //   exclude … その場面の まちがいの くるまに入れない くるま（助けられそうに見えるもの）
       //   spot    … 正解のくるまが止まる側（left／right）
       //   draw(uid) … 場面の絵（3つの層）の SVG の文字を返す。uid は作るたびにちがう先頭
@@ -1008,53 +1020,192 @@
         return layers(base, before, after);
       }
 
+      // ----- 13. dentou：消えている 公園の街灯（くるまは左 → 街灯は右）。夕方の空で、明かりがないことを見せる -----
+      //   くるまの座標（こうしょさぎょうしゃ、横 300 → 枠の中で左に 5 あく。0.6倍）：
+      //     場面の x ＝ 14 ＋ (5 ＋ 図鑑の x) × 0.6 ＝ 17 ＋ 0.6 × 図鑑の x、場面の y ＝ 121 ＋ 図鑑の y × 0.6
+      //     上がったかご（図鑑 x 197〜252・y 23〜63）→ x 135〜168・y 135〜159
+      //     くるまの右のはし（図鑑 x 295 くらい）→ x 195。高さ y 178 より上は、かごより右に何もない
+      //   → 電球（中心 (192, 129)、半径 15）を、上がったかごの右上のすぐ近くに置く。
+      //     柱は x 244（くるまの右のはしより右）で、そこから左へ腕をのばす
+      function drawDentou() {
+        // 電球のかさ（消えているときも、ついたときも同じ形）
+        var cap = '<path d="M 178 117 Q 180 102 192 102 Q 204 102 206 117 Z" fill="#4f7f6a" ' + LNS + '/>';
+        var stars = "";
+        var st = [[130, 34], [214, 52], [286, 26], [356, 70], [424, 38], [30, 108], [458, 104]];
+        for (var i = 0; i < st.length; i++) stars += '<circle cx="' + st[i][0] + '" cy="' + st[i][1] + '" r="2.4" fill="#fff7cc"/>';
+        var base = '<rect x="0" y="0" width="480" height="260" fill="#8b98d6"/>' + stars +
+          // 三日月
+          '<path d="M 66 38 A 20 20 0 1 0 82 70 A 22 22 0 0 1 66 38 Z" fill="#fff1b0"/>' +
+          // 遠くの丘
+          '<path d="M 0 226 L 0 204 Q 90 170 200 204 Q 330 158 480 196 L 480 226 Z" fill="#6c96a4"/>' +
+          grass(226) + road() + roundTree(450, 232, 24) +
+          // ベンチと やぶ（公園）
+          '<g ' + LNS + '>' +
+          '<rect x="356" y="210" width="60" height="9" rx="3" fill="#a9753b"/><rect x="356" y="226" width="60" height="8" rx="3" fill="#a9753b"/>' +
+          '<path d="M 364 219 L 364 226 M 408 219 L 408 226 M 364 234 L 364 245 M 408 234 L 408 245" fill="none" stroke-width="5"/>' +
+          '<circle cx="262" cy="240" r="9" fill="#5cb85c"/></g>' +
+          // 街灯の柱と腕（ふちを太く描いて、その上に色を重ねる）
+          '<g fill="none" stroke-linecap="round">' +
+          '<path d="M 244 244 L 244 108 Q 244 90 226 90 L 208 90 Q 192 90 192 104" stroke="' + LN + '" stroke-width="11"/>' +
+          '<path d="M 244 244 L 244 108 Q 244 90 226 90 L 208 90 Q 192 90 192 104" stroke="#4f7f6a" stroke-width="6.5"/></g>' +
+          '<rect x="236" y="232" width="16" height="15" rx="3" fill="#4f7f6a" ' + LNS + '/>' +
+          // 消えている電球（割れていない。灰色がかった白）
+          '<circle cx="192" cy="129" r="15" fill="#c6cbdc" ' + LNS + '/>' +
+          '<path d="M 183 127 Q 184 121 189 118" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>' + cap;
+        // 人が、あたらしい電球を持って、街灯を見上げている
+        var bulb = '<g ' + LNT + '><circle cx="-26" cy="-55" r="10" fill="#fffbe6"/>' +
+          '<rect x="-31" y="-46" width="10" height="9" rx="2" fill="#aab0b6"/>' +
+          '<path d="M -31 -41.5 L -21 -41.5" fill="none" stroke-width="1.5"/></g>';
+        var before = P(306, 246, 1.15, hBody({ shirt: "#f5a05a", pants: "#5b6f9a" }) + hArm(11, -38, 17, -18, "#f5a05a") +
+          bulb + hArm(-11, -39, -26, -34, "#f5a05a") + hFace("sad", -2.5, -2));
+        // やさしい明かりが ともる（まわりに うすい光の丸を2つ。1回ふわっと出て、そのまま）。人は両手を上げて にっこり
+        var after = '<circle cx="192" cy="129" r="46" fill="#ffefa6" opacity="0.28"/>' +
+          '<circle cx="192" cy="129" r="29" fill="#ffefa6" opacity="0.5"/>' +
+          '<ellipse cx="226" cy="247" rx="62" ry="6" fill="#ffefa6" opacity="0.45"/>' +
+          '<circle cx="192" cy="129" r="15" fill="#ffe36e" ' + LNS + '/>' +
+          '<path d="M 183 127 Q 184 121 189 118" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>' + cap +
+          P(306, 246, 1.15, hBody({ shirt: "#f5a05a", pants: "#5b6f9a" }) + hArm(-11, -40, -25, -66, "#f5a05a") +
+            hArm(11, -40, 25, -66, "#f5a05a") + hFace("happy", -1));
+        return layers(base, before, after);
+      }
+
+      // ----- 14. yuki：道をふさぐ 雪の山（くるまは左 → 雪の山は右） -----
+      //   くるまの座標（じょせつしゃ、横 300。場面の x ＝ 17 ＋ 0.6 × 図鑑の x、場面の y ＝ 121 ＋ 図鑑の y × 0.6）：
+      //     らせんの箱の右のはし（図鑑 x 288）→ x 190。雪の山の左のすそは x 180 からで、らせんの箱が 山に ふれる
+      //     飛ぶ雪（図鑑 (190, 46) から左上へ）→ x 98〜145・y 137〜155。ここは空だけにする（白い雲を置かない）
+      function drawYuki() {
+        // 雪をかぶった木（根もと (x, by)）
+        function snowTree(x, by) {
+          return '<g ' + LNT + '><rect x="' + (x - 4) + '" y="' + (by - 16) + '" width="8" height="16" fill="#a8703f"/>' +
+            '<path d="M ' + (x - 22) + ' ' + (by - 12) + ' Q ' + (x - 8) + ' ' + (by - 36) + ' ' + x + ' ' + (by - 60) +
+            ' Q ' + (x + 8) + ' ' + (by - 36) + ' ' + (x + 22) + ' ' + (by - 12) + ' Z" fill="#4f9a72"/>' +
+            '<path d="M ' + (x - 10) + ' ' + (by - 40) + ' Q ' + (x - 4) + ' ' + (by - 50) + ' ' + x + ' ' + (by - 60) +
+            ' Q ' + (x + 4) + ' ' + (by - 50) + ' ' + (x + 10) + ' ' + (by - 40) + ' Q ' + (x + 4) + ' ' + (by - 44) + ' ' + x + ' ' + (by - 39) +
+            ' Q ' + (x - 4) + ' ' + (by - 44) + ' ' + (x - 10) + ' ' + (by - 40) + ' Z" fill="#ffffff"/></g>';
+        }
+        // あたたかい服の こども（毛糸の ぼうし・マフラー・手ぶくろ）。arms は 腕、mood は顔
+        function kid(arms, mood, lx) {
+          return hBody({ shirt: "#e5675a", pants: "#4a6fa5" }) +
+            '<g ' + LNT + '>' +
+            '<path d="M -14 -69 Q -14 -86 0 -86 Q 14 -86 14 -69 Z" fill="#5cb85c"/>' +
+            '<rect x="-15" y="-72" width="30" height="6" rx="3" fill="#ffffff"/>' +
+            '<circle cx="0" cy="-87" r="5" fill="#ffffff"/>' +
+            '<rect x="-12" y="-49" width="24" height="7" rx="3.5" fill="#f7d548"/>' +
+            '<rect x="3" y="-45" width="7" height="15" rx="3" fill="#f7d548"/></g>' +
+            arms + hFace(mood, lx);
+        }
+        var MITTEN = "#f7d548";
+        var base = '<rect x="0" y="0" width="480" height="260" fill="#aedaf3"/>' +
+          cloud(60, 52, 1.0) + cloud(250, 40, 1.1) + cloud(410, 84, 0.8) +
+          // 雪の野原
+          '<path d="M 0 224 L 0 196 Q 110 180 230 194 Q 360 176 480 192 L 480 224 Z" fill="#eef8fe"/>' +
+          snowTree(34, 206) + snowTree(374, 204) +
+          // 奥の小さな 雪だるま（赤い ぼうし）
+          '<g ' + LNT + '><circle cx="456" cy="205" r="14" fill="#ffffff"/><circle cx="456" cy="184" r="10" fill="#ffffff"/>' +
+          '<rect x="449" y="168" width="14" height="9" rx="2" fill="#e0483c"/></g>' +
+          dotEyes(452.5, 459.5, 182) + '<circle cx="456" cy="187" r="2" fill="#f5923c"/>' +
+          // 道と、道ばたの 低い雪
+          '<rect x="0" y="224" width="480" height="36" fill="#c9ccd1"/><rect x="0" y="224" width="480" height="3" fill="#dfe1e5"/>' +
+          '<path d="M 0 225 Q 14 216 34 221 Q 56 214 78 225 Z M 392 225 Q 410 217 428 221 Q 452 213 480 225 Z" fill="#ffffff" ' + LNT + '/>';
+        // 大きな 雪の山（白と、うすい水色のかげ）。こどもは 少し こまった顔
+        var before = '<path d="M 180 250 Q 184 214 214 204 Q 216 168 252 166 Q 274 134 308 156 Q 346 156 350 194 Q 386 206 390 250 Z" fill="#ffffff" ' + LNS + '/>' +
+          '<path d="M 232 200 Q 250 188 268 196 M 292 180 Q 314 172 330 188 M 312 224 Q 340 212 364 226 M 214 232 Q 236 222 258 232" fill="none" stroke="#b5d9f0" stroke-width="6" stroke-linecap="round"/>' +
+          P(418, 246, 1, kid(hArm(-11, -38, -17, -19, "#e5675a", MITTEN) + hArm(11, -38, 17, -19, "#e5675a", MITTEN), "sad", -2.5));
+        // 道が あいて、こどもが 両手を上げて にっこり
+        var after = star(238, 190, 9) + star(286, 162, 8) + star(380, 150, 7) +
+          P(330, 246, 1, kid(hArm(-11, -40, -25, -62, "#e5675a", MITTEN) + hArm(11, -40, 25, -62, "#e5675a", MITTEN), "happy", -1));
+        return layers(base, before, after);
+      }
+
+      // ----- 15. youchien：ようちえんへ いきたい こども3人（くるまは左 → こどもは右）。助けたあと、こどもは バスに のって行く -----
+      //   くるまの座標（ようちえんばす、横 280。まん中 cx 150 に止まる → 場面の x ＝ 66 ＋ 0.6 × 図鑑の x）：
+      //     バスの右のはし → x 229、ドア（図鑑 x 149〜180）→ x 155〜174（こどもの いる右がわを向いて ひらく）
+      //     こども（x 251〜355）と、ふきだし（x 298〜442・y 50〜158）は、バスに重ならない
+      function drawYouchien() {
+        var base = sky() + cloud(90, 48, 1.1) + cloud(210, 90, 0.7) + walk() + roundTree(446, 204, 20);
+        // ふきだしの中：旗の立った 園舎と、すべり台（文字なし）
+        var school = '<path d="M 316 132 L 428 132" fill="none" stroke="#8cc96b" stroke-width="4" stroke-linecap="round"/>' +
+          '<g ' + LNT + '>' +
+          '<path d="M 344 90 L 344 66" fill="none"/>' +
+          '<path d="M 344 66 L 362 71.5 L 344 77 Z" fill="#4a90d9"/>' +
+          '<rect x="322" y="106" width="44" height="25" fill="#fff0c9"/>' +
+          '<path d="M 317 109 L 344 89 L 371 109 Z" fill="#f08a4b"/>' +
+          '<rect x="338" y="116" width="12" height="15" rx="5" fill="#a9753b"/>' +
+          '<circle cx="330" cy="118" r="4.5" fill="#9bd0ee"/><circle cx="358" cy="118" r="4.5" fill="#9bd0ee"/>' +
+          // すべり台（黄の すべる面、赤い はしご）
+          '<path d="M 407 100 L 414 105 L 389 131 L 377 131 Z" fill="#f7d548"/>' +
+          '<path d="M 411 131 L 413 94 M 423 131 L 421 94 M 412 122 L 422 122 M 412 112 L 422 112" fill="none" stroke="#e0483c" stroke-width="3"/>' +
+          '<rect x="406" y="98" width="19" height="6" rx="2" fill="#e0483c"/></g>';
+        var kids = "";
+        for (var i = 0; i < KINDER_PPL.length; i++) {
+          var p = KINDER_PPL[i];
+          var skin = p.o.skin;
+          kids += P(p.x, 240, p.s, hBody(p.o) + hArm(-11, -38, -16, -18, p.o.shirt, skin) + hArm(11, -38, 16, -18, p.o.shirt, skin) + hFace("calm", -2.5));
+        }
+        var before = bubble(370, 104, 72, 54, 322, 165) + school + kids;
+        // こどもは、バスの まどの中へ（ride が描く）。ここには、だれもいない歩道が残る
+        return layers(base, before, "");
+      }
+
       var SCENES = [
         { id: "neko",      answers: ["fire"],                  spot: "left",  draw: drawNeko,
           hint: "ねこが きから おりられないみたい",
-          exclude: ["crane", "tow", "shovel", "doubledecker", "police", "ambulance", "forklift", "loader", "shirobai"] },
+          exclude: ["crane", "tow", "shovel", "doubledecker", "police", "ambulance", "forklift", "loader", "shirobai",
+                    "lifttruck", "backhoe"] },
         { id: "obaachan",  answers: ["ambulance"],             spot: "left",  draw: drawObaachan,
           hint: "おばあちゃんが ぐあいが わるいみたい",
-          exclude: ["taxi", "bus", "doubledecker", "sports", "police", "fire", "shirobai"] },
+          exclude: ["taxi", "bus", "doubledecker", "sports", "police", "fire", "shirobai", "kinderbus"] },
         { id: "koinu",     answers: ["police"],                spot: "left",  draw: drawKoinu,
           hint: "こいぬが まいごみたい",
-          exclude: ["taxi", "bus", "doubledecker", "sports", "ambulance", "fire", "shirobai", "mail"] },
+          exclude: ["taxi", "bus", "doubledecker", "sports", "ambulance", "fire", "shirobai", "mail", "kinderbus"] },
         { id: "nimotsu",   answers: ["crane"],                 spot: "left",  draw: drawNimotsu,
           hint: "おおきな にもつを のせたいみたい",
-          exclude: ["fire", "tow", "shovel", "forklift", "loader"] },
+          exclude: ["fire", "tow", "shovel", "forklift", "loader", "lifttruck", "backhoe"] },
         { id: "gomi",      answers: ["garbage"],               spot: "right", draw: drawGomi,
           hint: "ごみが いっぱいで こまっているみたい",
-          exclude: ["dump", "bulldozer", "shovel", "loader", "wingtruck"] },
+          exclude: ["dump", "bulldozer", "shovel", "loader", "wingtruck", "backhoe", "kitchencar", "snowplow"] },
         { id: "koshou",    answers: ["tow"],                   spot: "right", draw: drawKoshou,
           hint: "くるまが こわれて うごけないみたい",
           ride: { kind: "tow", draw: towedCar },
-          exclude: ["crane", "dump", "police", "taxi", "carrier", "shirobai"] },
+          exclude: ["crane", "dump", "police", "taxi", "carrier", "shirobai", "lifttruck"] },
         { id: "okyakusan", answers: ["taxi"],                  spot: "left",  draw: drawOkyakusan, cx: 290,
           hint: "おきゃくさんが おうちへ いきたいみたい",
           ride: { kind: "window", people: [{ s: 1.0, o: OKYAKU_LOOK }] },
-          exclude: ["bus", "doubledecker", "police", "ambulance", "sports", "shirobai", "mail"] },
+          exclude: ["bus", "doubledecker", "police", "ambulance", "sports", "shirobai", "mail", "kinderbus"] },
         { id: "basutei",   answers: ["bus", "doubledecker"],   spot: "left",  draw: drawBasutei, cx: 185,
           hint: "みんなが のりものを まっているみたい",
           ride: { kind: "window", people: BUS_PPL },
-          exclude: ["taxi", "police", "ambulance", "sports", "shirobai"] },
-        { id: "dekoboko",  answers: ["grader", "roller"],      spot: "left",  draw: drawDekoboko,
+          exclude: ["taxi", "police", "ambulance", "sports", "shirobai", "kinderbus"] },
+        { id: "dekoboko",  answers: ["grader", "roller", "paver"], spot: "left", draw: drawDekoboko,
           hint: "さんりんしゃが はしりにくいみたい",
-          exclude: ["bulldozer", "shovel", "tractor", "loader"] },
-        { id: "tsuchi",    answers: ["bulldozer", "shovel", "loader"], spot: "left", draw: drawTsuchi,
+          exclude: ["bulldozer", "shovel", "tractor", "loader", "backhoe", "snowplow"] },
+        { id: "tsuchi",    answers: ["bulldozer", "shovel", "loader", "backhoe"], spot: "left", draw: drawTsuchi,
           hint: "つちの やまで みちが とおれないみたい",
-          exclude: ["dump", "grader", "tractor", "garbage", "roller", "forklift"] },
+          exclude: ["dump", "grader", "tractor", "garbage", "roller", "forklift", "snowplow", "paver"] },
         { id: "tana",      answers: ["forklift"],              spot: "left",  draw: drawTana,
           hint: "にもつを たなに のせたいみたい",
-          exclude: ["crane", "loader", "shovel", "tow", "wingtruck"] },
+          exclude: ["crane", "loader", "shovel", "tow", "wingtruck", "lifttruck", "backhoe"] },
         { id: "tegami",    answers: ["mail"],                  spot: "left",  draw: drawTegami,
           hint: "てがみを とどけたいみたい",
-          exclude: ["taxi", "bus", "doubledecker", "police", "shirobai", "ambulance", "wingtruck"] }
+          exclude: ["taxi", "bus", "doubledecker", "police", "shirobai", "ambulance", "wingtruck", "kitchencar", "kinderbus"] },
+        { id: "dentou",    answers: ["lifttruck"],             spot: "left",  draw: drawDentou,
+          hint: "たかい でんきを なおしたいみたい",
+          exclude: ["fire", "crane", "tow", "forklift", "doubledecker", "shovel", "loader", "backhoe"] },
+        { id: "yuki",      answers: ["snowplow"],              spot: "left",  draw: drawYuki,
+          hint: "ゆきの やまで とおれないみたい",
+          exclude: ["bulldozer", "shovel", "loader", "backhoe", "grader", "tractor", "dump"] },
+        { id: "youchien",  answers: ["kinderbus"],             spot: "left",  draw: drawYouchien, cx: 150,
+          hint: "ようちえんへ いきたいみたい",
+          ride: { kind: "window", people: KINDER_PPL },
+          exclude: ["bus", "doubledecker", "taxi", "police", "ambulance", "sports", "shirobai", "mail"] }
       ];
       // 3択が作れることの数え（まちがいの2台の組み合わせ ＝ C(選んでよい台, 2) − 色が同じ組の数）。
-      //   選んでよい台 ＝ 24台から、正解・その場面の answers と exclude・正解と同じ色の台を除いた台。
-      //   いちばん少ないのは neko（しょうぼうしゃ）：13台 → 78 − 4 ＝ 74通り。
-      //   ほかは、obaachan 109、koinu 94、nimotsu 113、gomi 127、koshou 110、okyakusan 109、basutei 94（どちらのバスも）、
-      //   dekoboko 127（どちらも）、tsuchi 84（3台とも）、tana 143、tegami 94。どの場面も 74通り以上（目安は 20通り以上）。
-      //   しろバイ・パトカーが まちがいに出られる場面は 5つ（しろバイ：nimotsu・gomi・dekoboko・tsuchi・tana）
+      //   選んでよい台 ＝ 30台から、正解・その場面の answers と exclude・正解と同じ色の台を除いた台。
+      //   いちばん少ないのは neko（16台 → 120 − 7 ＝ 113通り）と、tsuchi の ばっくほーろーだー（16台 → 113通り）。
+      //   ほかは、obaachan 193、koinu 174、nimotsu 178、gomi 161、koshou 174、okyakusan 193、basutei 155（どちらのバスも）、
+      //   dekoboko 179（3台とも）、tsuchi の ほかの3台 128、tana 216、tegami 137、dentou 199、yuki 163、youchien 173。
+      //   どの場面も 113通り以上（目安は 20通り以上）。
+      //   しろバイ・パトカーが まちがいに出られる場面は 7つ（nimotsu・gomi・dekoboko・tsuchi・tana・dentou・yuki）
       var SCENE_IDS = [];
       var SCENE_BY_ID = {};
       SCENES.forEach(function (s) {
@@ -1070,8 +1221,8 @@
       // =====================================================
       function createQuiz(rand) {
         rand = typeof rand === "function" ? rand : Math.random;   // 乱数の関数が渡されないときは Math.random
-        var sceneBag = C.bag(SCENE_IDS, rand);       // 12場面を1回ずつ（袋）。同じ場面は続かない
-        var answerBags = {};                         // 正解が2台の場面は、場面ごとの袋で交互に
+        var sceneBag = C.bag(SCENE_IDS, rand);       // 15場面を1回ずつ（袋）。同じ場面は続かない
+        var answerBags = {};                         // 正解が2台より多い場面は、場面ごとの袋で順番に
         SCENES.forEach(function (s) {
           if (s.answers.length > 1) answerBags[s.id] = C.bag(s.answers, rand);
         });
@@ -1173,10 +1324,10 @@
       var msgTimer = null;
       var msgFadeTimer = null;
 
-      // ヒントの文字は、1行に入る大きさに小さくする（ふだんの文字は、CSS の大きさのまま）
+      // ヒントの文字と くるまの名前は、1行に入る大きさに小さくする（ふだんの文字は、CSS の大きさのまま）
       function fitMessage(kind) {
         message.style.fontSize = "";
-        if (kind !== "hint") return;
+        if (kind !== "hint" && kind !== "name") return;
         var cs = window.getComputedStyle(message);
         var avail = message.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
         var range = document.createRange();
@@ -1426,7 +1577,7 @@
       // ===== ask のあいだの並べ直し（画面の大きさ・回転が変わったとき） =====
       function refit() {
         if (!sceneObj || choices.length === 0) return;
-        fitMessage(message.getAttribute("data-showing"));   // ヒントの文字は、新しい画面の幅に合わせて小さくし直す
+        fitMessage(message.getAttribute("data-showing"));   // ヒントの文字・名前は、新しい画面の幅に合わせて小さくし直す
         L = computeLayout();
         applyBackground();
         applyScene();
@@ -1469,7 +1620,7 @@
       }
 
       // =====================================================
-      // ヒントの文字（問題が出て 10秒たったら、場面に合う やさしい一言を、上の文字の場所に出す。1問に1回）
+      // ヒントの文字（問題が出て 8秒たったら、場面に合う やさしい一言を、上の文字の場所に出す。1問に1回）
       //   正解したら、くるまの名前に かわる。急がせる言い方・数字・音は使わない
       // =====================================================
       function restartHintTextTimer() {
@@ -1781,6 +1932,7 @@
       // =====================================================
       K.touch.onViewportChange(function () {
         if (scene === "ask") refit();
+        else fitMessage(message.getAttribute("data-showing"));   // くるまの名前が出ているあいだは、文字の大きさだけ直す
       });
       window.addEventListener("load", function () {
         if (scene === "ask") refit();
