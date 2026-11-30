@@ -473,10 +473,11 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは画面の px）
       // =====================================================
-      // 図鑑の全部の くるま（24台）。ピースの表は、下の CARS
+      // 図鑑の全部の くるま（30台）。ピースの表は、下の CARS
       var CAR_IDS = ["dump", "mixer", "garbage", "tanker", "fire", "bulldozer",
                      "crane", "police", "shovel", "taxi", "sports", "roller", "tow", "grader", "loader", "forklift",
-                     "wingtruck", "carrier", "tractor", "bus", "mail", "ambulance", "shirobai", "doubledecker"];
+                     "wingtruck", "carrier", "tractor", "bus", "mail", "ambulance", "shirobai", "doubledecker",
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
 
       // くるまの枠（図鑑の絵が入る大きさ）と、測った範囲のまわりに足す余白
       var FRAME_W = 310;
@@ -536,7 +537,7 @@
       var ZOOM_TARGET = 44;      // 拡大したとき、余白こみの長い辺が これくらいに見える
       var ZOOM_MAX = 2;          // 拡大の上限（台ごとに、表で もっと小さく決めてもよい）
 
-      // 24台の表（図鑑の全部）。くるまごとに、ピースを「ふやす順」に並べる（上から、そのくるまのピース数まで使う）。
+      // 30台の表（図鑑の全部）。くるまごとに、ピースを「ふやす順」に並べる（上から、そのくるまのピース数まで使う）。
       //   kind … ピースの種類。同じ種類の はめる場所にだけ はまる（タイヤは半径ごとに別の種類）
       //   parts … 運ぶ絵に出す data-part（1つ目が、くるまの上の「はめる場所」になる。2つ目からは、はめる場所では かくす）。
       //           同じ名前が2つ以上あるときは「名前#番号」（図鑑の絵の中での並び順の番号。0 から）
@@ -575,7 +576,13 @@
         mail:      [pc("door", ["door"]), tr(1, 23), tr(0, 23)],
         ambulance: [pc("lamp-back", ["lamp#0"], ["glow#0"], true), pc("lamp-front", ["lamp#1"], ["glow#1"], true), tr(1, 23), tr(0, 23)],
         shirobai:  [pc("window", ["window"]), pc("lamp", ["lamp"], ["glow"], true), tr(1, 26), tr(0, 26)],
-        doubledecker: [pc("window", ["window"]), tr(1, 23), tr(0, 23)]
+        doubledecker: [pc("window", ["window"]), tr(1, 23), tr(0, 23)],
+        lifttruck: [pc("basket", ["boom", "basket"]), cabL(), tr(1, 22), tr(0, 22)],
+        kitchencar: [pc("topper", ["topper"]), cabL(), tr(1, 23), tr(0, 23)],
+        backhoe:   [pc("digarm", ["digarm"]), pc("bucket", ["bucket"]), cabL(), tr(0, 32)],   // 後ろのランプは運転席の上
+        snowplow:  [pc("blower", ["blower"], ["snow"]), pc("cab", ["cab"]), tr(1, 28), tr(0, 28)],
+        kinderbus: [pc("door", ["door"]), tr(1, 22), tr(0, 22)],
+        paver:     [pc("hopper", ["hopper"]), pc("screed", ["screed"]), pc("cab", ["cab"]), pc("track", ["track"])]
       };
 
       // =====================================================
@@ -669,7 +676,7 @@
       // =====================================================
       // 出題器：1台ぶんの くるまとピースの並びを決める
       //   createFactory(rand).next() が { car: 図鑑の名前, pieces: [{ kind, parts, withParts, index }] } を返す。
-      //   1台目はダンプカー（荷台 → うんてんせき の順）。2台目からは24台を袋から出す。
+      //   1台目はダンプカー（荷台 → うんてんせき の順）。2台目からは30台を袋から出す。
       //   同じくるまは続けて出さない（袋の外から出した1台目の次だけ、nextCar で よける）。
       //   ピースの数は 1台目 2つ、2・3台目 3つ、4台目から 4つ（表で最大が3つの台は、3つまで）。
       //   2台目からは、ピースの並びを まぜる（トレーの形に当てはめるのは、並べ方の側）。
@@ -867,11 +874,14 @@
       //   くるまの置き場所は2つ（縦ならび：くるまが上・トレーが下／横ならび：くるまが左・トレーが右）、
       //   トレーの形は3つ（T1：1段／T2：1段目に いちばん横長のピースだけ、2段目に のこり／T3：1段で、タイヤ2つを縦に積む）。
       //   6通りを、くるまの率 ks の大きい方から順に調べて、はじめに入るものを選ぶ（同じ率なら 表の上から）。
+      //   ピースが4つのときだけの形 T4（2段に2つずつ。1段目は いちばん横長と いちばん細いピース）：
+      //   タイヤが2つない台（T3 が使えない）は、6通りのあとに T4 も調べる。ほかの台は、どれも入らないときだけ T4 を調べる
       //   浮いただけで はまらないように、台の上で浮いた形のまん中から 同じ種類の場所のまん中まで、
       //   R ＋ TAP_MOVE ＋ 12px 以上あける（足りなければ、くるまとトレーのあいだを広げる）
       //   P ＝ { carWidth, pieces: [{ kind, vw, vh, zoom }], slots: [{ kind, cx, cy, long }] }（大きさはくるまの座標）
       // =====================================================
       var COMBOS = [["below", "T1"], ["below", "T2"], ["below", "T3"], ["right", "T1"], ["right", "T2"], ["right", "T3"]];
+      var COMBOS_T4 = [["below", "T4"]];
 
       // ピースの並び順を、形に当てはめる：段ごとの「場所（1つ以上の台）」の並びを返す
       function makeRows(pieces, shape) {
@@ -909,6 +919,13 @@
             }
             return [row];
           }
+        }
+        if (shape === "T4" && n === 4) {
+          // 横はばの大きい順に並べて、[1番目と4番目] [2番目と3番目] の2段にする
+          var big = idx.slice().sort(function (p, q) {
+            return pieces[q].vw * pieces[q].zoom - pieces[p].vw * pieces[p].zoom;
+          });
+          return [cells([big[0], big[3]]), cells([big[1], big[2]])];
         }
         return [cells(idx)];
       }
@@ -1027,24 +1044,35 @@
         var ah = H - top - bottom;
         var kMax = Math.round(CAR_MAX * 100);
         var kMin = Math.round(CAR_MIN * 100);
-        for (var k = kMax; k >= kMin; k--) {
-          var ks = k / 100;
-          for (var c = 0; c < COMBOS.length; c++) {
-            var g = arrange(P, COMBOS[c][0], COMBOS[c][1], ks, aw, ah, top, 0);
-            if (!g.fits) continue;
-            if (!g.distOk) {
-              var ok = false;
-              for (var ex = 2; ex <= MAX_EXTRA; ex += 2) {
-                g = arrange(P, COMBOS[c][0], COMBOS[c][1], ks, aw, ah, top, ex);
-                if (!g.fits) break;
-                if (g.distOk) { ok = true; break; }
+        var four = P.pieces.length === 4;
+        var tireCount = 0;
+        for (var t = 0; t < P.pieces.length; t++) {
+          if (P.pieces[t].kind.indexOf("tire") === 0) tireCount++;
+        }
+        // 調べる形の組：はじめの組で どの率でも入らなければ、次の組（4つのピースの T4）を調べる
+        var lists = [four && tireCount < 2 ? COMBOS.concat(COMBOS_T4) : COMBOS];
+        if (four) lists.push(COMBOS_T4);
+        for (var n = 0; n < lists.length; n++) {
+          var list = lists[n];
+          for (var k = kMax; k >= kMin; k--) {
+            var ks = k / 100;
+            for (var c = 0; c < list.length; c++) {
+              var g = arrange(P, list[c][0], list[c][1], ks, aw, ah, top, 0);
+              if (!g.fits) continue;
+              if (!g.distOk) {
+                var ok = false;
+                for (var ex = 2; ex <= MAX_EXTRA; ex += 2) {
+                  g = arrange(P, list[c][0], list[c][1], ks, aw, ah, top, ex);
+                  if (!g.fits) break;
+                  if (g.distOk) { ok = true; break; }
+                }
+                if (!ok) continue;
               }
-              if (!ok) continue;
+              g.W = W;
+              g.H = H;
+              g.top = top;
+              return g;
             }
-            g.W = W;
-            g.H = H;
-            g.top = top;
-            return g;
           }
         }
         // どれも入らないとき（ふつうは起きない）：いちばん小さい率で並べる
