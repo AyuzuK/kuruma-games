@@ -476,13 +476,14 @@
       var K = window.Kuruma;
 
       // ===== 設定（数字を変えると動きが変わります。多くは実物で測って合わせる目安） =====
-      // 出てくるくるま24台（図鑑が増えても、このゲームが勝手に変わらないように、ここにはっきり書く）。
-      // 袋に入れてまぜ、24台が1回ずつ出たらまぜ直す。となり合うくるまの色が、できるだけ かぶらない
+      // 出てくるくるま30台（図鑑が増えても、このゲームが勝手に変わらないように、ここにはっきり書く）。
+      // 袋に入れてまぜ、30台が1回ずつ出たらまぜ直す。となり合うくるまの色が、できるだけ かぶらない
       var IDS = [
         "mixer", "dump", "bulldozer", "garbage", "shovel", "fire",
         "ambulance", "crane", "police", "grader", "tanker", "tractor",
         "taxi", "tow", "sports", "roller", "bus", "doubledecker",
-        "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai"
+        "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
+        "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"
       ];
       var HOME_URL = "../../index.html";   // トップ画面
       var YELLOW_MS = 1200;      // 黄が点いている時間（ミリ秒）
@@ -498,7 +499,7 @@
       var TIRE_LINE = 0.64;      // タイヤの下のはしの高さ（道の下から。CSS の .car と同じ値）
       var TIRE_GAP = 5;          // 絵の中の、タイヤの下の余白（高さ 220 のうち）
       // タイヤの下から上に、くるまのために空けておく高さ（絵の高さの単位）。
-      // 24台でいちばん高いのは しょべるかーの うでの先（約214）。仕事で はしご・うでが上がっても これより低い。
+      // 30台でいちばん高いのは しょべるかーの うでの先（約214）。仕事で はしご・うでが上がっても これより低い。
       // ぷるぷるで約5上がるので（合わせて約219）、220 にしておく
       var CAR_TALL = 220;
       var WOBBLE_MS = 1000;      // 赤で さわらないときの、ぷるぷる1回の長さ（ミリ秒）
