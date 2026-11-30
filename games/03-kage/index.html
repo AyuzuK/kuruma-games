@@ -251,10 +251,13 @@
     .kuruma-car.kage { fill: #3a3f4b; }
     .kuruma-car.kage [fill]:not([fill="none"]) { fill: #3a3f4b; }
     .kuruma-car.kage [stroke]:not([stroke="none"]) { stroke: #3a3f4b; }
-    /* くるまの本体でないもの（地面の影・ランプの光の輪・土の山）は出さない */
+    /* くるまの本体でないもの（地面の影・ランプの光の輪・土の山・雪・湯気）は出さない。
+       雪と湯気は、ふだんから見えないが、念のため ここでも消しておく */
     .kuruma-car.kage [data-part="shadow"],
     .kuruma-car.kage [data-part="glow"],
-    .kuruma-car.kage [data-part="dirt"] { display: none; }
+    .kuruma-car.kage [data-part="dirt"],
+    .kuruma-car.kage [data-part="snow"],
+    .kuruma-car.kage [data-part="steam"] { display: none; }
 
     /* 動きを減らす設定では、雲の流れも止める */
     @media (prefers-reduced-motion: reduce) {
@@ -441,10 +444,11 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります）
       // =====================================================
-      // 図鑑の24台（図鑑の順）
+      // 図鑑の30台（図鑑の順）
       var IDS = ["mixer", "dump", "bulldozer", "garbage", "shovel", "fire", "ambulance", "crane", "police",
                  "grader", "tanker", "tractor", "taxi", "tow", "sports", "roller", "bus", "doubledecker",
-                 "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai"];
+                 "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
+                 "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
 
       // 同じ3択に入れない組み合わせ（かげの形が似ているもの・主な色がかぶるもの）。
       // かげの見くらべページで見くらべて、見分けやすさを確かめてある
@@ -509,14 +513,51 @@
         ["mail", "ambulance"],     // 屋根の平らな箱のくるま、タイヤ2つ
         ["mail", "bus"],           // 背の高い箱、タイヤ2つ
         ["mail", "taxi"],          // タイヤ2つの小さなくるま
-        ["mail", "police"]         // タイヤ2つの小さなくるま
+        ["mail", "police"],        // タイヤ2つの小さなくるま
+        // ここから、30台にするときに足した36組（迷う組は入れておく決まりで、すべて入れる）
+        // 色が同じ：必ず入れる（10組）
+        ["lifttruck", "forklift"],      // どちらも水色
+        ["backhoe", "dump"],            // どちらも青
+        ["backhoe", "tow"],             // どちらも青
+        ["backhoe", "bus"],             // どちらも青
+        ["snowplow", "fire"],           // どちらも赤
+        ["snowplow", "doubledecker"],   // どちらも赤
+        ["snowplow", "mail"],           // どちらも赤
+        ["kinderbus", "wingtruck"],     // どちらもピンク
+        ["paver", "garbage"],           // どちらも緑
+        ["paver", "tractor"],           // どちらも緑
+        // 形が似ている組（26組）
+        ["lifttruck", "crane"],         // ななめにのびる うで
+        ["lifttruck", "fire"],          // 運転席のうしろの、上にのびる長いもの
+        ["lifttruck", "tow"],           // 運転席のうしろの うで
+        ["kitchencar", "mail"],         // 背の高い箱、タイヤ2つ
+        ["kitchencar", "ambulance"],    // 背の高い箱、タイヤ2つ
+        ["kitchencar", "wingtruck"],    // 屋根の平らな背の高い箱
+        ["kitchencar", "garbage"],      // うしろの背の高い箱
+        ["backhoe", "loader"],          // 前の大きなバケット、高い運転席
+        ["backhoe", "shovel"],          // うでと バケット
+        ["backhoe", "bulldozer"],       // 前の道具、高い運転席
+        ["backhoe", "tractor"],         // 大きなうしろタイヤ、高い運転席
+        ["backhoe", "grader"],          // タイヤの工事のくるま、高い運転席
+        ["snowplow", "bulldozer"],      // 前に大きなもの、高い運転席
+        ["snowplow", "loader"],         // 前の大きな道具、高い運転席
+        ["snowplow", "tractor"],        // 大きなタイヤ、高い運転席
+        ["snowplow", "grader"],         // 高い運転席、前の道具
+        ["snowplow", "backhoe"],        // 高い運転席、前の大きなもの
+        ["kinderbus", "bus"],           // 窓の多い箱、タイヤ2つ
+        ["kinderbus", "doubledecker"],  // 窓の多い箱、タイヤ2つ
+        ["kinderbus", "ambulance"],     // まるい箱の形、タイヤ2つ
+        ["kinderbus", "mail"],          // 小さめの箱、タイヤ2つ
+        ["kinderbus", "kitchencar"],    // 箱の形、タイヤ2つ
+        ["paver", "roller"],            // 道路工事のくるま、屋根だけの席
+        ["paver", "bulldozer"],         // キャタピラ、前の大きなもの
+        ["paver", "dump"],              // 大きな荷の箱
+        ["paver", "forklift"]           // 柱の屋根の席、前後の道具
       ];
-      // どのくるまも3択が作れることの数え（正解 X の「選べる台」＝ 23台から X の相手を除いた台。
-      //   組み合わせ ＝ C(選べる台, 2) − 選べる台どうしの入れない組の数）。全部で 31 ＋ 25 ＝ 56組：
-      //   入れない相手がいちばん多いのは 7台（ごみしゅうしゅうしゃ・しょうぼうしゃ・バス・ホイールローダー・
-      //   ウイングトラック・ゆうびんしゃ。8台以下）。組み合わせがいちばん少ないのはホイールローダーで、
-      //   選べる台 16 → C(16, 2) 120 − 37 ＝ 83通り（20通り以上）。ほかのくるまは もっと多い。
-      //   見くらべで外す組が決まったら、この数え方で数え直す
+      // どのくるまも3択が作れることの数え（正解 X の「選べる台」＝ 29台から X の相手を除いた台。
+      //   組み合わせ ＝ C(選べる台, 2) − 選べる台どうしの入れない組の数）。全部で 31 ＋ 25 ＋ 36 ＝ 92組：
+      //   入れない相手がいちばん多いのは ゆうびんしゃの10台（10台以下）。組み合わせがいちばん少ないのも
+      //   ゆうびんしゃで、選べる台 19 → C(19, 2) 171 − 42 ＝ 129通り（20通り以上）。ほかのくるまは もっと多い
 
       // くるまの枠と、画面の並べ方
       var FRAME_W = 310;         // くるまの枠の横（図鑑でいちばん横が大きいくるま）
@@ -546,6 +587,7 @@
       var MIN_STEP = 40;         // 1歩の長さの最低（走る時間の計算のもと）
       var STEP_DIV = 6;          // 1歩の長さ ＝ 画面の横幅 ÷ これ
       var MSG_FADE = 250;        // 上の文字が消える時間・出る時間（それぞれ。ミリ秒）
+      var MIN_MSG_FONT = 12;     // 上の文字を縮めるときの下限
       var TITLE_TEXT = "このくるまなーんだ？";   // ふだんの上の文字
 
       // =====================================================
@@ -595,10 +637,24 @@
       var msgTimer = null;         // 「消えてから入れかえる」ための予約
       var msgFadeTimer = null;     // 走りさるとき、文字を先に消し始めるための予約
 
+      // 文字が1行に入る大きさに、小さくする（入るときは CSS の大きさのまま）
+      function fitMessage() {
+        message.style.fontSize = "";
+        var cs = window.getComputedStyle(message);
+        var avail = message.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+        var range = document.createRange();
+        range.selectNodeContents(message);
+        var w = range.getBoundingClientRect().width;
+        if (avail > 0 && w > avail) {
+          message.style.fontSize = Math.max(MIN_MSG_FONT, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
+        }
+      }
+
       // 文字を入れかえて、出す（opacity を 1 にする。いま途中なら、その明るさから なめらかに）
       function swapMessage(text, kind) {
         message.textContent = text;
         message.setAttribute("data-showing", kind);
+        fitMessage();
         if (reduced()) {
           message.style.transition = "none";
           message.style.opacity = "1";
@@ -1135,14 +1191,15 @@
 
       // =====================================================
       // 画面の大きさ・回転が変わったとき
-      // ask のときだけ並べ直す（correct・leave・enter のあいだは、場面もタイマーも作り直さない）
+      // ask のときだけ並べ直す（correct・leave・enter のあいだは、場面もタイマーも作り直さない）。
+      // 上の文字の大きさだけは、どの場面でも合わせ直す（並べ方は上の文字の下のはしを使うので、先に合わせる）
       // =====================================================
-      K.touch.onViewportChange(function () {
+      function onScreenChange() {
+        fitMessage();
         if (scene === "ask") refit();
-      });
-      window.addEventListener("load", function () {
-        if (scene === "ask") refit();
-      });
+      }
+      K.touch.onViewportChange(onScreenChange);
+      window.addEventListener("load", onScreenChange);
 
       // =====================================================
       // 大人用のボタン
@@ -1160,6 +1217,7 @@
       // =====================================================
       // 最初の準備：1問目は、もう並んでいる形で始める（入ってくる動きはしない）
       // =====================================================
+      fitMessage();
       buildStage(buildQuestion());
       for (var n = 0; n < 3; n++) choices[n].mover.moveTo(stopX(n), 0);
       setScene("ask");
