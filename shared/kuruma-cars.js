@@ -2651,21 +2651,26 @@
   var KITCHEN_AWNING = "M 34 0 L 174 0 Q 178 0 179 3 L 184 14 Q 186 18 181 18 L 27 18 Q 22 18 24 14 L 29 3 Q 30 0 34 0 Z";
   add({
     id: "kitchencar",
-    name: "きっちんかー",
-    color: "brown",
+    name: "あいすくりーむやさん",
+    color: "pink",
     width: 280,
-    tip: { x: 110, y: 28 },   // 食パンのかざりの上（横幅の 39%）
+    tip: { x: 125, y: 30 },   // ソフトクリームの上
     workTime: 700,
     draw: function () {
-      var b = BROWN;
-      var cream = "#fff0c9";
+      // アイスクリーム屋さん（改善依頼 2026-12-02）：やさしいピンク。屋根にバニラのソフトクリームを横向きに付けた。
+      //   カウンターには、コーンのアイス3つ。部品名 topper は、そのまま（05・07 が使う）
+      var b = PINK;
+      var cream = "#fde0ea";
       return shadow(140, 128) +
-        // 食パンのかざり（茶色の耳と、うすい黄色の切り口。下のはしは車体でかくれる）
+        // 横向きのソフトクリーム（左がコーン、右へ うずまきが細くなる。下のはしは車体でかくれる）
         part("topper",
           '<g class="kitchen-topper">' +
-            '<path d="M 90 72 L 90 46 Q 80 40 86 33 Q 94 27 110 28 Q 126 27 134 33 Q 140 40 130 46 L 130 72 Z" fill="#d9964e"/>' +
-            '<path d="M 96 72 L 96 45 Q 88 40 93 36 Q 99 33 110 34 Q 121 33 127 36 Q 132 40 124 45 L 124 72 Z" ' +
-              'fill="#ffe2a8" stroke-width="2"/>' +
+            '<rect x="100" y="34" width="24" height="38" rx="12" fill="#fff6dc"/>' +
+            '<rect x="118" y="38" width="22" height="32" rx="11" fill="#fff6dc"/>' +
+            '<rect x="134" y="42" width="20" height="26" rx="10" fill="#fff6dc"/>' +
+            '<path d="M 148 45 Q 164 47 163 55 Q 162 61 150 65 Z" fill="#fff6dc"/>' +
+            '<path d="M 66 53 L 104 36 L 104 70 Z" fill="#e3a857"/>' +
+            '<path d="M 84 46 L 96 62 M 84 60 L 96 42" fill="none" stroke="#c98a3c" stroke-width="2"/>' +
           '</g>') +
         // 運転席（低い鼻）と前のバンパー。左のはしは、あとで描く車体でかくれる
         part("cab",
@@ -2690,21 +2695,17 @@
           '<path d="M 24 187 L 192 187" fill="none" stroke="' + b.shade + '" stroke-width="6"/>' +
           '<path d="' + KITCHEN_BODY + '" fill="none"/>' +
           // 窓の中（うすい茶色の かべ。上のほうは影）
-          '<rect x="32" y="90" width="144" height="56" rx="4" fill="#e6dccb" stroke="none"/>' +
-          '<rect x="34" y="92" width="140" height="14" fill="#d3c6b1" stroke="none"/>' +
+          '<rect x="32" y="90" width="144" height="56" rx="4" fill="#f6e6ee" stroke="none"/>' +
+          '<rect x="34" y="92" width="140" height="14" fill="#ebd3de" stroke="none"/>' +
           '<rect x="32" y="90" width="144" height="56" rx="4" fill="none"/>' +
-          // 丸パン2つ・食パン・りんご・みかん2つ
+          // コーンのアイス3つ（バニラ・いちご・ミント）
           '<g stroke-width="2.5">' +
-            '<path d="M 38 145 Q 38 130 51 130 Q 64 130 64 145 Z" fill="#e7a955"/>' +
-            '<path d="M 44 137 Q 49 134 55 135" fill="none" stroke="#ffd592" stroke-width="3"/>' +
-            '<path d="M 72 145 L 72 129 Q 67 121 76 119 Q 86 116 96 119 Q 105 121 100 129 L 100 145 Z" fill="#d9964e"/>' +
-            '<path d="M 77 144 L 77 128 Q 74 124 79 123 Q 86 121 93 123 Q 98 124 95 128 L 95 144 Z" fill="#ffe2a8" stroke="none"/>' +
-            '<circle cx="118" cy="135" r="10" fill="#e5483c"/>' +
-            '<path d="M 118 126 L 120 119" fill="none"/>' +
-            '<circle cx="114" cy="132" r="2.5" fill="#f7a095" stroke="none"/>' +
-            '<circle cx="142" cy="136" r="9" fill="#f39a3d"/>' +
-            '<circle cx="162" cy="136" r="9" fill="#f39a3d"/>' +
-            '<path d="M 162 127 Q 164 119 172 120 Q 170 128 162 127 Z" fill="#5cb85c" stroke-width="2"/>' +
+            '<path d="M 48 118 L 58 145 L 68 118 Z" fill="#e3a857"/>' +
+            '<circle cx="58" cy="112" r="12" fill="#fff6dc"/>' +
+            '<path d="M 94 118 L 104 145 L 114 118 Z" fill="#e3a857"/>' +
+            '<circle cx="104" cy="112" r="12" fill="#f7a8c4"/>' +
+            '<path d="M 140 118 L 150 145 L 160 118 Z" fill="#e3a857"/>' +
+            '<circle cx="150" cy="112" r="12" fill="#bfe8d0"/>' +
           '</g>' +
           // カウンターの板と、うしろのバンパー
           '<rect x="28" y="143" width="152" height="10" rx="4" fill="' + b.light + '"/>' +
@@ -2719,9 +2720,9 @@
         // 湯気（ふだんは見えない）
         part("steam",
           '<g class="kitchen-steam" opacity="0" fill="#ffffff" stroke="#c5d0dc" stroke-width="1.5">' +
-            // 丸パンの上に、たてにのぼる2つ（横にならべると、目のように見えるため）
-            '<circle cx="50" cy="124" r="7"/>' +
-            '<circle cx="58" cy="113" r="5"/>' +
+            // アイスのあいだに、たてにのぼる つめたい湯気2つ（横にならべると、目のように見えるため）
+            '<circle cx="81" cy="124" r="7"/>' +
+            '<circle cx="87" cy="113" r="5"/>' +
           '</g>') +
         lights(257, 152, 17, 154) +
         tire(65, 23) + tire(215, 23);
@@ -2751,7 +2752,8 @@
       S.rumble(ctx, 85, 83, t, 0.7, 0.45, 800, 6, 0.1, 0.7);     // 静かなエンジン
       S.tone(ctx, "triangle", 420, 380, t + 0.05, 0.07, 0.104);  // カ
       S.tone(ctx, "triangle", 300, 260, t + 0.14, 0.09, 0.115);  // タン
-      S.noise(ctx, t + 0.3, 0.38, 0.104, 2600, 0.4);             // ジュワッ
+      S.tone(ctx, "sine", 1568, 1568, t + 0.3, 0.2, 0.08);       // チリン
+      S.tone(ctx, "sine", 1976, 1976, t + 0.42, 0.22, 0.07);     // リン
     }
   });
 
@@ -2810,15 +2812,20 @@
           '<path d="M 83.4 163 A 40 40 0 0 1 152.6 163 L 148.3 165.5 A 35 35 0 0 0 87.7 165.5 Z" fill="' + c.main + '"/>') +
         // うしろの掘るうで（タイヤより先に描く）：油圧の棒 → 太いうで → 支えの柱 → ひじから先（.backhoe-dig）→ ピン
         part("digarm",
+          // 根もとの太いうで（根もと (82, 152) を中心に .backhoe-boom で回る。ショベルカーのブームと同じ）
+          '<g transform="translate(82 152)"><g class="backhoe-boom"><g transform="translate(-82 -152)">' +
           '<path d="M 92 144 L 74 96" fill="none" stroke-width="8"/>' +
           '<path d="M 92 144 L 74 96" fill="none" stroke="#c8ccd0" stroke-width="3.5"/>' +
           '<path d="M 54 62 L 82 152" fill="none" stroke-width="20"/>' +
           '<path d="M 54 62 L 82 152" fill="none" stroke="' + c.main + '" stroke-width="14"/>' +
           '<path d="M 55 77 L 73 135" fill="none" stroke="' + c.light + '" stroke-width="3.5"/>' +
           '<circle cx="73" cy="96" r="3.5" fill="#c8ccd0" stroke-width="2"/>' +
+          '</g></g></g>' +
           '<rect x="72" y="140" width="22" height="52" rx="5" fill="' + c.main + '"/>' +
           '<path d="M 77 184 L 89 184" fill="none" stroke="' + c.shade + '" stroke-width="6"/>' +
           '<circle cx="82" cy="152" r="5" fill="#c8ccd0" stroke-width="2.5"/>' +
+          // ひじから先も、根もとのうでと いっしょに回る（同じ .backhoe-boom）
+          '<g transform="translate(82 152)"><g class="backhoe-boom"><g transform="translate(-82 -152)">' +
           // ひじ H (54, 62) が (0, 0)。小バケットの付け根は (−32, 72)
           '<g transform="translate(54 62)"><g class="backhoe-dig">' +
             '<path d="M -14 6 L -32 49" fill="none" stroke-width="8"/>' +
@@ -2828,13 +2835,14 @@
             '<path d="M 0 0 L -32 72" fill="none" stroke-width="17"/>' +
             '<path d="M 0 0 L -32 72" fill="none" stroke="' + c.main + '" stroke-width="11"/>' +
             '<path d="M -7 16 L -26 58" fill="none" stroke="' + c.light + '" stroke-width="3"/>' +
-            '<g transform="translate(-32 72)">' +
+            '<g transform="translate(-32 72)"><g class="backhoe-dbucket">' +
               '<path d="' + BACKHOE_DIG_BUCKET + '" fill="' + c.shade + '"/>' +
               '<path d="M 17 7 Q 15 18 7 23" fill="none" stroke="#c8ccd0" stroke-width="5"/>' +
               '<circle r="4.5" fill="#c8ccd0" stroke-width="2"/>' +
-            '</g>' +
+            '</g></g>' +
           '</g></g>' +
-          '<circle cx="54" cy="62" r="6.5" fill="#c8ccd0" stroke-width="2.5"/>') +
+          '<circle cx="54" cy="62" r="6.5" fill="#c8ccd0" stroke-width="2.5"/>' +
+          '</g></g></g>') +
         lights(204, 165, 100, 122) +
         // タイヤ（でこぼこの太いタイヤ。うしろが大きい。うしろ → 前の順）
         tractorTire(118, 183, 32, 7, 16, 15) + tractorTire(222, 192, 23, 5, 14, 11) +
@@ -2845,22 +2853,34 @@
             '<path d="M 0 0 L 84 46" fill="none" stroke="' + c.main + '" stroke-width="12"/>' +
             '<path d="M 12 3.5 L 70 35" fill="none" stroke="' + c.light + '" stroke-width="3"/>' +
             '<circle r="7" fill="#c8ccd0" stroke-width="2.5"/>' +
-            '<g transform="translate(84 46)">' +
+            '<g transform="translate(84 46)"><g class="backhoe-curl">' +
               '<path d="' + BACKHOE_BUCKET + '" fill="' + c.shade + '"/>' +
               '<path d="M -2 -6 Q 0 8 -1 20" fill="none" stroke="' + c.main + '" stroke-width="3"/>' +
               '<path d="M 4 27 L 24 26" fill="none" stroke="#c8ccd0" stroke-width="5"/>' +
               '<circle r="5.5" fill="#c8ccd0" stroke-width="2.5"/>' +
-            '</g>' +
+            '</g></g>' +
           '</g></g>');
     },
     css:
-      ".kuruma-car .backhoe-lift, .kuruma-car .backhoe-dig { transform-origin: 0 0; }\n" +
+      ".kuruma-car .backhoe-lift, .kuruma-car .backhoe-curl, .kuruma-car .backhoe-boom, .kuruma-car .backhoe-dig, " +
+        ".kuruma-car .backhoe-dbucket { transform-origin: 0 0; }\n" +
       ".kc-backhoe.kw-on .backhoe-lift { animation: kuruma-backhoe-lift 0.7s ease-in-out; }\n" +
+      ".kc-backhoe.kw-on .backhoe-curl { animation: kuruma-backhoe-curl 0.7s ease-in-out; }\n" +
+      ".kc-backhoe.kw-on .backhoe-boom { animation: kuruma-backhoe-boom 0.7s ease-in-out; }\n" +
       ".kc-backhoe.kw-on .backhoe-dig { animation: kuruma-backhoe-dig 0.7s ease-in-out; }\n" +
-      "@keyframes kuruma-backhoe-lift { 0% { transform: rotate(0deg); } 35%, 60% { transform: rotate(-20deg); }" +
+      ".kc-backhoe.kw-on .backhoe-dbucket { animation: kuruma-backhoe-dbucket 0.7s ease-in-out; }\n" +
+      /* 前のうで：ホイールローダーと同じ。うでが 55度 上がり、バケットが 25度 かたむく */
+      "@keyframes kuruma-backhoe-lift { 0% { transform: rotate(0deg); } 35%, 60% { transform: rotate(-55deg); }" +
       " 100% { transform: rotate(0deg); } }\n" +
-      /* マイナスの向き（左回り）で、下を向いた先が右（車体のほう）へ寄る */
+      "@keyframes kuruma-backhoe-curl { 0%, 25% { transform: rotate(0deg); } 45%, 60% { transform: rotate(-25deg); }" +
+      " 100% { transform: rotate(0deg); } }\n" +
+      /* うしろのうで：ショベルカーと同じ、3つの関節（根もと 9度・ひじ・バケット）が順にまがる。
+         根もとは右回り（先が車体のほうへ）、ひじとバケットは左回り（先が車体のほうへ寄る） */
+      "@keyframes kuruma-backhoe-boom { 0%, 10% { transform: rotate(0deg); } 45%, 70% { transform: rotate(9deg); }" +
+      " 100% { transform: rotate(0deg); } }\n" +
       "@keyframes kuruma-backhoe-dig { 0%, 10% { transform: rotate(0deg); } 45%, 70% { transform: rotate(-14deg); }" +
+      " 100% { transform: rotate(0deg); } }\n" +
+      "@keyframes kuruma-backhoe-dbucket { 0%, 20% { transform: rotate(0deg); } 50%, 70% { transform: rotate(-15deg); }" +
       " 100% { transform: rotate(0deg); } }\n",
     // 「ガゴッ・ザクッ」：重いエンジンの音（rumble 100Hz、1秒に 9回のゆれ）に、2拍の「ガゴッ」（にごった短い音と低い音）と
     //   「ザクッ」。ホイールローダー（80Hz・「ザクッ」が先で「ゴトン」が後）と聞き分ける。0.75秒
@@ -2994,15 +3014,16 @@
 
   // =====================================================
   // 29. ようちえんばす（kinderbus、横 280）図鑑のアップデート3
-  //    まるい短いバス。前（右）に、客室より低い 短い丸いボンネット。屋根の上に 花のかざり1つ（直径 30。顔にしない）。
-  //    横の丸い窓3枚と運転席の窓、前よりに2枚折りのドア。ピンクに、うすい黄色の波の帯。タイヤ2つ
-  //    園の名前・園章・文字・動物の形・目玉のかざりは描かない。窓の中の人は描かない
+  //    まるい短いバス。前（右）に、客室より低い 短い丸いボンネット。屋根の上に 猫の耳2つ（茶色。中はうすいピンク）。
+  //    横の丸い窓3枚と運転席の窓、前よりに2枚折りのドア。茶色に、うすい黄色の波の帯。タイヤ2つ
+  //    （2026-12-02 の改善依頼で、ようちえんばす → 猫のバス「ねこばす」に変えた。id は kinderbus のまま）
+  //    文字・目玉のかざりは描かない。窓の中の人は描かない
   //    横の窓3枚（ガラスの部分）：x 24・66・108、y 84、横 36 × 縦 40、角の丸み 11
   //    仕事（0.7秒）：ドアが 左のはし（x 149）を軸に、横幅 1 → 0.3 → 1 倍にたたまれて開く。中にステップが見える
   //    いちばん動いたとき：ドアは x 149〜180 → 149〜158。ドアの場所の中だけで動き、窓にかからない。枠の中
-  //    花は、車体より先に描き、くきの下を屋根のうしろにかくす
+  //    耳は、車体より先に描き、下を屋根のうしろにかくす
   //    範囲：左はうしろのバンパー x 10（線をふくめて 8.5）、右は前のバンパー x 270（線をふくめて 271.5。275 の中）、
-  //      上は花 y 31（線をふくめて 28.5）
+  //      上は耳 y 32（線をふくめて 30.5）
   // =====================================================
   var KINDER_BODY = "M 15 183 L 15 90 Q 15 66 39 66 L 190 66 Q 207 66 210 80 L 218 125 Q 219 132 227 132 " +
     "L 236 132 Q 262 135 262 160 L 262 185 Q 262 195 252 195 L 25 195 Q 15 195 15 183 Z";
@@ -3010,18 +3031,16 @@
     "Q 186 124 186 120 L 186 88 Q 186 84 190 84 Z";
   add({
     id: "kinderbus",
-    name: "ようちえんばす",
-    color: "pink",
+    name: "ねこばす",
+    color: "brown",
     width: 280,
-    tip: { x: 112, y: 31 },   // 花の上（横幅の 40%）
+    tip: { x: 112, y: 36 },   // 2つの耳のあいだの上（横幅の 40%）
     workTime: 700,
     draw: function () {
-      var p = PINK;
+      // 猫のバス（改善依頼 2026-12-02）：屋根の花を、猫の耳2つ（茶色。中はうすいピンク）にした。色は茶色
+      var p = BROWN;
       var yellow = "#ffe9a8";
       var frame = "#fffaf0";
-      // 花びら5枚の丸（ふちどりを先に太く描き、その上に塗りを重ねて、ひと続きの花の形にする）
-      var petals = '<circle cx="112" cy="38" r="7"/><circle cx="119.6" cy="43.5" r="7"/>' +
-        '<circle cx="116.7" cy="52.5" r="7"/><circle cx="107.3" cy="52.5" r="7"/><circle cx="104.4" cy="43.5" r="7"/>';
       // 横の丸い窓3枚（白っぽいわく → ガラス → 白いななめの線）
       var windows = "";
       for (var i = 0; i < 3; i++) {
@@ -3032,14 +3051,11 @@
       }
       return shadow(140, 128) +
         // 屋根の花（くき・葉・花びら・まんなかの黄色い丸）
-        part("flower",
-          '<path d="M 112 56 L 112 72" fill="none" stroke-width="8"/>' +
-          '<path d="M 112 56 L 112 72" fill="none" stroke="#7aa82a" stroke-width="3.5"/>' +
-          '<path d="M 111 66 Q 103 54 94 61 Q 100 71 111 66 Z" fill="#9ccc3c" stroke-width="2.5"/>' +
-          '<path d="M 113 66 Q 121 54 130 61 Q 124 71 113 66 Z" fill="#9ccc3c" stroke-width="2.5"/>' +
-          '<g fill="#ffffff" stroke-width="5">' + petals + '</g>' +
-          '<g fill="#ffffff" stroke="none">' + petals + '</g>' +
-          '<circle cx="112" cy="46" r="6" fill="#f7c33c" stroke-width="2"/>') +
+        part("ears",
+          '<path d="M 48 74 Q 50 46 56 36 Q 59 32 63 35 L 90 56 L 90 74 Z" fill="' + p.main + '"/>' +
+          '<path d="M 58 66 Q 59 50 62 44 L 78 58 L 78 66 Z" fill="#f7b5cb" stroke="none"/>' +
+          '<path d="M 176 74 Q 174 46 168 36 Q 165 32 161 35 L 134 56 L 134 74 Z" fill="' + p.main + '"/>' +
+          '<path d="M 166 66 Q 165 50 162 44 L 146 58 L 146 66 Z" fill="#f7b5cb" stroke="none"/>') +
         // 車体：ピンク → 黄色い波の帯 → タイヤのまわり → ドアのあな（中とステップ）→ バンパー
         part("body",
           '<path d="' + KINDER_BODY + '" fill="' + p.main + '" stroke="none"/>' +
