@@ -518,6 +518,35 @@
       display: block;
     }
 
+    /* ===== 13本目「まちの おたすけ たい！」のボタン =====
+       作りは1〜12本目のボタンと同じ。ふちと下の影の色だけ、やさしい水色にして見分けやすくする */
+    .game-button.help-button {
+      border-color: #6fb4d8;
+      box-shadow: 0 10px 0 #3f7fa6;
+      animation-delay: -1.1s;        /* ほかのボタンと、ゆれる向きを少しずらす */
+      background: linear-gradient(#bfeafc 0%, #e8f8fd 100%);
+    }
+    .game-button.help-button.pressed {
+      box-shadow: 0 2px 0 #3f7fa6;
+    }
+    .game-button .help-ground {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 120px;
+      background: linear-gradient(#a8d465 0, #a8d465 100%);
+    }
+    /* 座標の枠は 横300 × 縦240（ボタンの中と同じ大きさ）。id は使わない */
+    .help-svg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 300px;
+      height: 240px;
+      display: block;
+    }
+
     /* ===== 画面の高さが 400px 以下のとき（スマホ横・低い画面）の「つめた形」=====
        ボタンが多いので、ふだんの あきでは入らない。縦の向きを詰める（JavaScript の fitButtons と同じ値）。
        高さが 400px より高くても、ふだんの形で ボタンが小さくなりすぎる（率 0.3 未満）ときは、JavaScript が同じ形にする */
@@ -1386,6 +1415,55 @@
       </g>
       <!-- 空のうえの大きな雲 -->
       <ellipse cx="150" cy="48" rx="46" ry="18" fill="#ffffff"/>
+    </svg>
+  </a>
+  </div></div>
+
+  <div class="slot"><div class="slot-inner">
+  <!-- 「まちの おたすけ たい！」へのボタン。
+       ファイルをダブルクリックで開いたときも動くように、index.html まで書く -->
+  <a class="game-button help-button" data-name="まちの/おたすけ たい！" id="top13-helpGame" href="games/13-help/index.html" aria-label="まちの おたすけ たい">
+    <div class="help-ground"></div>
+    <!-- 白いふちの場面のまど3つ（ねこ・にもつ・つちの山）と、道を走るくるま。この画面では動かさない。文字は入れない -->
+    <svg class="help-svg" viewBox="0 0 300 240" aria-hidden="true" focusable="false">
+      <!-- 場面のまど3つ -->
+      <g stroke="#ffffff" stroke-width="5" stroke-linejoin="round">
+        <rect x="14" y="26" width="84" height="64" rx="12" fill="#8fd3f6"/>
+        <rect x="108" y="26" width="84" height="64" rx="12" fill="#8fd3f6"/>
+        <rect x="202" y="26" width="84" height="64" rx="12" fill="#8fd3f6"/>
+      </g>
+      <!-- 1つ目：木の上のねこ -->
+      <rect x="24" y="76" width="64" height="10" rx="4" fill="#8cc96b"/>
+      <rect x="52" y="46" width="10" height="34" fill="#a8703f"/>
+      <circle cx="57" cy="42" r="15" fill="#5cb85c"/>
+      <circle cx="68" cy="40" r="7" fill="#f5b556" stroke="#6b4a2f" stroke-width="2"/>
+      <!-- 2つ目：大きなにもつ -->
+      <rect x="118" y="76" width="64" height="10" rx="4" fill="#8cc96b"/>
+      <rect x="130" y="54" width="30" height="24" fill="#d4a15a" stroke="#6b4a2f" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="172" cy="66" r="6" fill="#f0807f"/>
+      <!-- 3つ目：土の山 -->
+      <rect x="212" y="76" width="64" height="10" rx="4" fill="#8cc96b"/>
+      <path d="M 220 80 Q 240 40 262 80 Z" fill="#b98a52" stroke="#6b4a2f" stroke-width="3" stroke-linejoin="round"/>
+      <!-- 町の道 -->
+      <rect x="0" y="116" width="300" height="46" fill="#8d8a96"/>
+      <rect x="0" y="116" width="300" height="6" fill="#e8e2d4"/>
+      <path d="M 10 142 L 40 142 M 70 142 L 100 142 M 130 142 L 160 142 M 190 142 L 220 142 M 250 142 L 280 142" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <!-- 走るくるま（きいろ） -->
+      <g stroke="#4a4a4a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="110" y="120" width="72" height="30" rx="9" fill="#f7c33c"/>
+        <rect x="150" y="125" width="24" height="13" rx="3" fill="#bfe4f5"/>
+        <circle cx="128" cy="152" r="8" fill="#555"/><circle cx="164" cy="152" r="8" fill="#555"/>
+      </g>
+      <!-- 下の置き場とくるま3台（赤・あお・みどり） -->
+      <rect x="20" y="172" width="260" height="56" rx="14" fill="#fbf3e2"/>
+      <g stroke="#4a4a4a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="34" y="188" width="58" height="26" rx="8" fill="#e8483c"/>
+        <circle cx="48" cy="216" r="7" fill="#555"/><circle cx="78" cy="216" r="7" fill="#555"/>
+        <rect x="120" y="188" width="58" height="26" rx="8" fill="#6aa5d8"/>
+        <circle cx="134" cy="216" r="7" fill="#555"/><circle cx="164" cy="216" r="7" fill="#555"/>
+        <rect x="206" y="188" width="58" height="26" rx="8" fill="#76c46a"/>
+        <circle cx="220" cy="216" r="7" fill="#555"/><circle cx="250" cy="216" r="7" fill="#555"/>
+      </g>
     </svg>
   </a>
   </div></div>
