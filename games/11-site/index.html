@@ -285,7 +285,7 @@
     }
   </style>
 </head>
-<body data-scene="choose" data-stage="0">
+<body data-scene="choose" data-stage="0" data-hint="off">
 
   <!-- 雲の形（ここに1回だけ書いて、<use> で何回も使う）。この SVG 自体は見えない -->
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -379,6 +379,27 @@
       var FADE_MS = 750;          // 建物の切りかえ（ふわっと消える）にかける時間
       var MSG_ASK = "どの くるまが はたらくかな？";
       var MSG_DONE = "できたよ！";
+      var HINT_TEXT_DELAY = 8000; // 問題が出てから、ヒントの文字を出すまで（1問に1回。さわっても同じ）
+      var MIN_HINT_FONT = 14;     // ヒントの文字の大きさの下限
+      var MSG_FADE = 250;         // 上の文字が消える時間・出る時間（それぞれ）
+      // ヒントの文字（絵カードの名前ごと。数字・急がせる言い方は使わない）
+      var HINT_TEXT = {
+        hole: "じめんに あなを ほりたいな",
+        concrete: "ぐるぐる まぜて ながしたいな",
+        pallet: "きの いたを もちあげたいな",
+        roof: "あかい やねを つりあげたいな",
+        high: "たかい ところへ あがりたいな",
+        pile: "つちの やまを おしたいな",
+        gravel: "いしを ざざっと おろしたいな",
+        level: "でこぼこを たいらに したいな",
+        asphalt: "くろい みちを しきたいな",
+        press: "みちを ぺたんこに したいな",
+        trash: "おちばや ごみを あつめたいな",
+        sandfill: "すなを すくって いれたいな",
+        box: "にもつの はこを はこびたいな",
+        slide: "すべりだいを つりあげたいな",
+        water: "おはなに みずを はこびたいな"
+      };
 
       // くるまの仲間（ファミリー）。同じ仲間は、同じ3択に入れない。「仲間なし」は何台でもよい
       var FAMILIES = [
@@ -613,6 +634,20 @@
         return arrowPath("M" + x + " " + (y + len) + " L" + x + " " + y + " M" + (x - 10) + " " + (y + 12) +
           " L" + x + " " + y + " L" + (x + 10) + " " + (y + 12));
       }
+      // 静止した小さな黄色のキラキラ（4つのとがり。点滅も動きもしない）
+      function starPath(x, y, r) {
+        var k = r * 0.3;
+        return '<path d="M0 ' + (-r) + ' L' + k + ' ' + (-k) + ' L' + r + ' 0 L' + k + ' ' + k + ' L0 ' + r +
+          ' L' + (-k) + ' ' + k + ' L' + (-r) + ' 0 L' + (-k) + ' ' + (-k) + ' Z" transform="translate(' + x + ' ' + y +
+          ')" fill="#ffd84a" stroke="#d9a21f" stroke-width="1.2" stroke-linejoin="round"/>';
+      }
+      // ガムテープ付きの段ボール箱（左上の x, y と 横・縦。ふたの線とテープ）
+      function cardboard(x, y, w, h) {
+        var cx = x + w / 2 - 3;
+        return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#c99a62"/>' +
+          '<path d="M' + x + ' ' + (y + 5) + ' H' + (x + w) + '" fill="none" stroke="#a8743c"/>' +
+          '<rect x="' + cx + '" y="' + y + '" width="6" height="' + h + '" fill="#ecd9b0"/>';
+      }
       function drop(x, y) {
         return '<path d="M0 -7 Q6 2 0 6 Q-6 2 0 -7 Z" transform="translate(' + x + ' ' + y +
           ')" fill="#6bb8e8" stroke="#3f8fc8" stroke-width="1.5" stroke-linejoin="round"/>';
@@ -624,15 +659,19 @@
           '<ellipse cx="80" cy="94" rx="40" ry="11" fill="#8a5f3a"/><ellipse cx="80" cy="97" rx="30" ry="6" fill="#6e4a2c"/>' +
           '<ellipse cx="80" cy="94" rx="47" ry="13" fill="none" stroke="#fff6e4" stroke-width="2.5" stroke-dasharray="7 6"/>' +
           downArrow(80, 14, 42),
-        // 土台にコンクリートを流す：木のわくと、灰色のコンクリート
+        // 土台にコンクリートを流す：中がくぼんだ木のわくに、右上から灰色のどろどろが流れ落ちてたまる。
+        //   わくの中の点線は、できあがりの高さ
         concrete: GRD +
           '<g' + ST + '>' +
-            '<rect x="22" y="62" width="86" height="26" fill="#c99a62"/>' +
-            '<path d="M22 62 L36 50 L122 50 L108 62 Z" fill="#cfd4db"/>' +
-            '<path d="M22 75 H108" fill="none" stroke="#a8743c"/>' +
-            '<path d="M96 8 L142 8 L132 30 L106 30 Z" fill="#9aa0a8"/>' +
+            '<rect x="20" y="52" width="94" height="38" rx="2" fill="#c99a62"/>' +
+            '<rect x="29" y="58" width="76" height="26" fill="#8a5f3a"/>' +
+            '<path d="M29 74 Q48 70 66 75 Q86 79 105 73 L105 84 L29 84 Z" fill="#aab0b9"/>' +
           '</g>' +
-          '<path d="M116 30 Q113 42 116 54" fill="none" stroke="#aab0b9" stroke-width="10" stroke-linecap="round"/>',
+          '<path d="M29 63 H105" fill="none" stroke="#fff6e4" stroke-width="2.5" stroke-dasharray="7 5"/>' +
+          '<path d="M148 4 Q146 32 116 54 Q100 64 92 72" fill="none" stroke="#7a5230" stroke-width="15" stroke-linecap="round"/>' +
+          '<path d="M148 4 Q146 32 116 54 Q100 64 92 72" fill="none" stroke="#9aa0a8" stroke-width="11" stroke-linecap="round"/>' +
+          '<path d="M146 12 Q143 30 124 46" fill="none" stroke="#c4c9d0" stroke-width="3" stroke-linecap="round"/>' +
+          downArrow(50, 4, 40),
         // 木のパレットを持ち上げて運ぶ
         pallet: GRD +
           '<g' + ST + '>' +
@@ -648,14 +687,18 @@
           '<circle cx="74" cy="5" r="4" fill="#a8adb5" stroke="#7a5230" stroke-width="2"/>' +
           '<g' + ST + '><path d="M30 46 L74 14 L118 46 Z" fill="#e86a5a"/><path d="M30 46 L118 46 L114 53 L34 53 Z" fill="#cf5648"/></g>' +
           upArrow(142, 24, 38),
-        // 高いところの仕上げ：高いえんとつと壁
+        // 高いところの仕上げ：赤い屋根のおうち。屋根の高い所に、点線のえんとつ（これから付ける）と静止した黄色のキラキラ。
+        //   地面からえんとつの高さまで届く、長い上向きのやじるし
         high: GRD +
           '<g' + ST + '>' +
-            '<rect x="22" y="52" width="62" height="32" fill="#fff1dc"/><rect x="34" y="60" width="16" height="14" fill="#bfe3f6"/>' +
-            '<rect x="92" y="14" width="22" height="70" fill="#c9694f"/>' +
-            '<path d="M92 30 H114 M92 46 H114 M92 62 H114" fill="none" stroke="#a8523d"/>' +
-            '<rect x="89" y="9" width="28" height="7" rx="2" fill="#a8523d"/>' +
-          '</g>' + upArrow(140, 16, 44),
+            '<rect x="26" y="52" width="72" height="34" fill="#fff1dc"/>' +
+            '<rect x="34" y="62" width="14" height="14" fill="#bfe3f6"/><rect x="76" y="62" width="14" height="24" fill="#c99a62"/>' +
+            '<path d="M18 56 L62 22 L106 56 Z" fill="#e86a5a"/>' +
+            '<path d="M18 56 L106 56 L102 63 L22 63 Z" fill="#cf5648"/>' +
+          '</g>' +
+          '<rect x="82" y="8" width="16" height="36" fill="none" stroke="#7a5230" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round"/>' +
+          starPath(112, 16, 7) + starPath(72, 8, 5) + starPath(112, 40, 4.5) +
+          upArrow(138, 10, 76),
         // 土の山を押し広げる：山と、左右のやじるし
         pile: GRD +
           '<g' + ST + '><path d="M42 88 Q66 32 80 30 Q94 32 118 88 Z" fill="#b98c5a"/></g>' +
@@ -668,16 +711,21 @@
             '<circle cx="50" cy="84" r="4.5" fill="#cfc9bd"/><circle cx="114" cy="84" r="4.5" fill="#cfc9bd"/><circle cx="80" cy="82" r="4.5" fill="#9e988f"/>' +
             '<circle cx="80" cy="12" r="5" fill="#9e988f"/><circle cx="70" cy="26" r="5" fill="#cfc9bd"/><circle cx="92" cy="24" r="5" fill="#9e988f"/>' +
           '</g>' + downArrow(144, 22, 36),
-        // でこぼこの地面をならす：でこぼこと、平らな点線
+        // でこぼこの地面をならす：左は大きなでこぼこの土山、右は平ら。平らな高さの点線を左にも引き、
+        //   左から右へ横にすべる長い右向きのやじるし
         level: GRD +
-          '<path d="M0 76 Q10 60 22 76 Q34 92 46 76 Q58 60 70 76 Q82 92 94 76 Q106 60 118 76 Q130 92 142 76 Q150 68 160 74 L160 110 L0 110 Z" fill="#c9a97c" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
-          '<path d="M0 66 H160" fill="none" stroke="#8a5a34" stroke-width="2.5" stroke-dasharray="9 7"/>' +
-          downArrow(80, 4, 30),
-        // アスファルトをしく：黒い道
+          '<path d="M0 82 Q4 50 20 58 Q30 64 36 70 Q46 40 62 56 Q70 64 78 78 L160 78 L160 110 L0 110 Z" fill="#c9a97c" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M10 78 H156" fill="none" stroke="#fff6e4" stroke-width="2.5" stroke-dasharray="8 6"/>' +
+          arrowPath("M16 28 L138 28 M126 17 L139 28 L126 39"),
+        // アスファルトをしく：奥は茶色い土の道、手前は黒灰のつるんとした舗装。境目に小さな黒いかたまり。
+        //   奥へ向かう太い赤のやじるし。湯気は淡い白の2本
         asphalt: GRD +
-          '<polygon points="50,38 110,38 150,92 10,92" fill="#6b7080" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
-          '<path d="M60 44 L100 44" fill="none" stroke="#8a90a0" stroke-width="3" stroke-linecap="round"/>' +
-          '<path d="M64 26 Q60 18 66 12 M80 26 Q76 18 82 12 M96 26 Q92 18 98 12" fill="none" stroke="#c9d3dc" stroke-width="3.5" stroke-linecap="round"/>',
+          '<polygon points="52,28 108,28 122,56 38,56" fill="#b98c5a" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
+          '<polygon points="38,56 122,56 152,94 8,94" fill="#4f5565" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M30 76 L130 76" fill="none" stroke="#8a90a0" stroke-width="3" stroke-linecap="round" opacity="0.7"/>' +
+          '<g' + ST_THIN + ' fill="#2b2f38"><ellipse cx="52" cy="57" rx="6" ry="4"/><ellipse cx="108" cy="57" rx="6" ry="4"/><ellipse cx="82" cy="59" rx="5" ry="3.5"/></g>' +
+          '<path d="M46 52 Q42 44 47 38 M114 52 Q110 44 115 38" fill="none" stroke="#f4efe6" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>' +
+          '<path d="M80 92 L80 36 M66 52 L80 36 L94 52" fill="none" stroke="#e86a5a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>',
         // 道を押し固める：ぺたんこの黒い道と、おすやじるし
         press: GRD +
           '<rect x="14" y="66" width="132" height="22" rx="6" fill="#6b7080" stroke="#7a5230" stroke-width="2"/>' +
@@ -700,15 +748,12 @@
             '<path d="M72 62 L146 62 L156 90 L62 90 Z" fill="none" stroke="#a8743c" stroke-width="5"/>' +
             '<path d="M4 94 Q20 52 44 94 Z" fill="#f3dc9c"/></g>' +
           arrowPath("M36 46 L62 46 M52 36 L63 46 L52 56"),
-        // 遊具・ベンチの箱を運ぶ：リボンのついた木の箱
+        // 遊具・ベンチの箱を運ぶ：ガムテープ付きの茶色い段ボール箱3つの山と、右の点線の置き場。
+        //   箱から置き場へ向かう大きな右向きのやじるし
         box: LAWN +
-          '<g' + ST + '>' +
-            '<rect x="40" y="48" width="72" height="40" fill="#d9ac6d"/>' +
-            '<path d="M40 48 L54 36 L126 36 L112 48 Z" fill="#e8c48a"/>' +
-            '<path d="M112 48 L126 36 L126 76 L112 88 Z" fill="#bd8f50"/>' +
-            '<rect x="72" y="48" width="9" height="40" fill="#e86a5a"/>' +
-            '<circle cx="68" cy="32" r="7" fill="#e86a5a"/><circle cx="86" cy="32" r="7" fill="#e86a5a"/>' +
-          '</g>' + arrowPath("M132 62 L150 62 M141 52 L151 62 L141 72"),   // 横へ運ぶ（右向き）
+          '<rect x="108" y="62" width="44" height="28" fill="none" stroke="#5fa05a" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round"/>' +
+          '<g' + ST + '>' + cardboard(10, 64, 36, 26) + cardboard(48, 64, 36, 26) + cardboard(29, 38, 36, 26) + '</g>' +
+          arrowPath("M72 36 L122 36 M108 24 L123 36 L108 48"),   // 横へ運ぶ（右向き）
         // すべりだいをつり上げて置く：つるしたすべりだいと、置く場所の点線
         slide: LAWN +
           '<ellipse cx="82" cy="94" rx="40" ry="9" fill="none" stroke="#5fa05a" stroke-width="2.5" stroke-dasharray="6 5"/>' +
@@ -772,6 +817,7 @@
         for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
         timers = [];
         epoch++;
+        cancelMsgTimers();
       }
 
       // ===== 今の場面を、<body> に書く（テストの台本が場面を待てるように）=====
@@ -779,7 +825,79 @@
         scene = s;
         body.setAttribute("data-scene", s);
       }
-      function setMsg(text) { msg.textContent = text; }
+
+      // ===== 上の文字（ふだんの文字・ヒントの文字）=====
+      //   ヒントの文字は、問題が出て HINT_TEXT_DELAY たっても正解していないとき、1問に1回だけ、
+      //   opacity だけを変えて（点滅せず）ふわっと入れかえる。正解・次の問題・片づけで元に戻す
+      var msgShowing = "ask";     // いまの文字の種類：ask・hint・done
+      var msgHintTimer = null;    // 「ヒントを出す」予約
+      var msgSwapTimer = null;    // 「消えてから入れかえる」予約
+
+      function reduced() {
+        return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      }
+      function cancelMsgTimers() {
+        clearTimeout(msgHintTimer);
+        clearTimeout(msgSwapTimer);
+        msgHintTimer = null;
+        msgSwapTimer = null;
+      }
+      // ヒントの文字は、1行に入る大きさに小さくする（ふだんの文字は、CSS の大きさのまま）
+      function fitMsg() {
+        msg.style.fontSize = "";
+        if (msgShowing !== "hint") return;
+        var cs = window.getComputedStyle(msg);
+        var avail = msg.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+        var range = document.createRange();
+        range.selectNodeContents(msg);
+        var w = range.getBoundingClientRect().width;
+        if (avail > 0 && w > avail) {
+          msg.style.fontSize = Math.max(MIN_HINT_FONT, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
+        }
+      }
+      // すぐ入れかえる（予約も止める）。kind は ask・hint・done
+      function putMsg(text, kind) {
+        msg.textContent = text;
+        msgShowing = kind;
+        body.setAttribute("data-hint", kind === "hint" ? "on" : "off");
+        fitMsg();
+        msg.style.transition = reduced() ? "none" : "opacity " + MSG_FADE + "ms ease";
+        msg.style.opacity = "1";
+      }
+      function setMsg(text) {
+        cancelMsgTimers();
+        putMsg(text, text === MSG_DONE ? "done" : "ask");
+      }
+      // ふわっと入れかえる（消える → 入れかえ → 出る の1往復）。動きを減らす設定では、すぐ
+      function fadeMsg(text, kind) {
+        clearTimeout(msgSwapTimer);
+        if (reduced()) { putMsg(text, kind); return; }
+        var my = epoch;
+        msg.style.transition = "opacity " + MSG_FADE + "ms ease";
+        msg.style.opacity = "0";
+        msgSwapTimer = setTimeout(function () {
+          msgSwapTimer = null;
+          if (my !== epoch) return;
+          putMsg(text, kind);
+        }, MSG_FADE);
+      }
+      // 問題が出たときに呼ぶ。HINT_TEXT_DELAY たっても正解していなければ、ヒントの文字へ（さわりがあっても同じ）
+      function restartHintTextTimer(card) {
+        clearTimeout(msgHintTimer);
+        var my = epoch;
+        msgHintTimer = setTimeout(function () {
+          msgHintTimer = null;
+          if (my !== epoch || scene !== "choose" || msgShowing !== "ask") return;
+          fadeMsg(HINT_TEXT[card] || MSG_ASK, "hint");
+        }, HINT_TEXT_DELAY);
+      }
+      // 正解したとき：ヒントの文字が出ていたら、元の文字へふわっと戻す
+      function endHintText() {
+        clearTimeout(msgHintTimer);
+        msgHintTimer = null;
+        if (msgShowing === "hint") fadeMsg(MSG_ASK, "ask");
+        else clearTimeout(msgSwapTimer);
+      }
 
       // =====================================================
       // 建物
@@ -914,6 +1032,7 @@
         answerId = job.ans;
         setScene("choose");
         setMsg(MSG_ASK);
+        restartHintTextTimer(job.card);
         showCard(job.card);
         buildChoices(job.ans);
         wrongCount = 0;
@@ -1020,6 +1139,7 @@
       // =====================================================
       function onCorrect(b) {
         setScene("working");
+        endHintText();                  // ヒントの文字が出ていたら、元の文字へ
         C.clearGlow(b.frame);
         C.stopNudge(hopEls());
         C.celebrate();                  // 「ピポピン♪」と小さな紙ふぶき
@@ -1219,6 +1339,7 @@
         // 縦長なら現場は2列。この判定は1か所だけで行い、body の two-rows として CSS（上の文字の場所）にも伝える
         var twoRows = (W / H) < 1.25;
         body.classList.toggle("two-rows", twoRows);
+        fitMsg();                       // ヒントの文字が出ているときは、新しい画面の幅に合わせて小さくし直す
         var edge = Math.max(10, W * 0.025);
 
         // 下の3台
