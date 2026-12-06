@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホやタブレットでもちょうどいい大きさで表示するための設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>はたらくくるま みんなで つくろう！ こうじげんば</title>
+
+  <!-- 全部のゲームで使う、共通の見た目（拡大を止める・大人用ボタン・指マーク・ぴょん・ぷるぷる） -->
+  <link rel="stylesheet" href="../../shared/kuruma-base.css">
+
+  <style>
+    /* =====================================================
+       「みんなで つくろう！ こうじげんば」
+       ・空き地に「つぎに やること」の絵カードが出る。下の3台から、その仕事をするくるまをさわる
+       ・えらんだくるまが、現場の左から走ってきて仕事をし、建物が1段階すすむ（1つの建物は5つの仕事）
+       ・仕事をしたくるまは現場に残る。5台そろうと建物ができあがり、みんなで右へ走りさる
+       ・「おうち → みち → こうえん」を、終わりなしにくり返す
+       ・場面（body の data-scene）：choose（えらぶ）・working（くるまが走って仕事）・complete（できあがり）・parade（走りさり）
+       ・場所と大きさは、JavaScript の layout() が、画面の形に合わせて決める
+       ===================================================== */
+
+    body {
+      position: relative;
+      background: #bfeafc;           /* 空の色（絵が出るまでの、念のための色） */
+    }
+
+    /* ===== 背景：空・雲・丘（上）と、空き地の地面（下） =====
+       高さと境目の場所は layout() が決める */
+    .scenery {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 50%;
+      overflow: hidden;
+      background: linear-gradient(#bfeafc 0%, #e8f8fd 100%);
+    }
+    .sun {
+      position: absolute;
+      left: 6%;
+      top: 78px;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: #fff4c0;
+      box-shadow: 0 0 0 8px rgba(255, 244, 192, 0.5);
+    }
+    /* 雲：2つぶんの横長の帯に同じ並びを2回置いて、とてもゆっくり左へ流す（CSS だけ。1周 160秒） */
+    .clouds {
+      position: absolute;
+      left: 0;
+      top: 84px;
+      width: 200%;
+      height: 60px;
+      animation: kumo 160s linear infinite;
+    }
+    @keyframes kumo {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+    .cloud {
+      position: absolute;
+      display: block;
+      height: auto;
+      aspect-ratio: 120 / 56;
+    }
+    .cloud-l { width: clamp(80px, 12vw, 180px); }
+    .cloud-m { width: clamp(60px, 8vw, 130px); }
+    .hills {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 80px;
+      display: block;
+    }
+    .svg-defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+    /* 空き地の地面：ふちの線と、まばらな小さい点・うすい土のしみ */
+    .ground {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      bottom: 0;
+      box-sizing: border-box;
+      border-top: 3px solid #c8a878;
+      background:
+        radial-gradient(circle, rgba(176, 138, 92, 0.38) 0 2px, transparent 3px) 0 0 / 97px 61px,
+        radial-gradient(ellipse, rgba(176, 138, 92, 0.18) 0 14px, transparent 16px) 30px 20px / 181px 83px,
+        #e2c7a0;
+    }
+
+    /* ===== 上のひらがな1行 ===== */
+    .message {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 30px;
+      padding: 0 160px;
+      font-size: clamp(16px, calc((100vw - 320px) / 14), 30px);
+      line-height: 1.3;
+      z-index: 3;
+    }
+    /* 幅がせまい画面。縦長（JavaScript が body に two-rows を付ける）はボタンの下の段、
+       横長は1行目に置いて、右のボタン（右から約150px）をよける */
+    @media (max-width: 559.98px) {
+      body.two-rows .message {
+        top: 92px;
+        padding: 0 8px;
+        font-size: clamp(18px, 5.6vw, 30px);
+      }
+      body:not(.two-rows) .message {
+        top: 14px;
+        padding: 0 156px 0 8px;
+        font-size: clamp(14px, calc((100vw - 170px) / 15), 22px);
+      }
+    }
+    /* 低い画面（スマホ横）：ボタンと同じ高さに、少し小さく */
+    /* 文字の大きさは、左右のあき（160pxずつ）に入るように、幅に合わせて小さくする（560pxで約17px） */
+    @media (max-height: 420px) and (min-width: 560px) {
+      .message {
+        top: 14px;
+        font-size: clamp(15px, calc((100vw - 320px) / 14), 22px);
+      }
+    }
+
+    /* ===== 絵カード（木のわく。中の絵は JavaScript が入れる）=====
+       大きさと場所は layout() が決める。ふわっと出て、ふわっと消える */
+    .card {
+      position: absolute;
+      box-sizing: border-box;
+      border: 5px solid #c99a62;
+      border-radius: 14px;
+      background: #fff6e4;
+      box-shadow: 0 0 0 3px #8a5a34, 0 6px 0 3px rgba(90, 61, 30, 0.18);
+      overflow: hidden;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.94);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .card.show {
+      opacity: 1;
+      transform: none;
+    }
+    .card svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ===== 建物（絵は JavaScript が入れる SVG）=====
+       段階（.st）は、前の段階に1つずつ足す。ふわっと現れる（点滅しない） */
+    .bld {
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      transition: opacity 0.7s ease;
+    }
+    .bld.fade { opacity: 0; }
+    .bld svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      transform-origin: 50% 100%;
+    }
+    .bld.pon svg { animation: pon 0.6s ease-out; }
+    @keyframes pon {
+      0%   { transform: scale(1, 1); }
+      35%  { transform: scale(1.04, 0.96); }
+      70%  { transform: scale(0.99, 1.03); }
+      100% { transform: scale(1, 1); }
+    }
+    .st {
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .st.on {
+      opacity: 1;
+      transform: none;
+    }
+
+    /* ===== 下の台（ベンチのような木の板。3台は、この上に立つ）===== */
+    .bench {
+      position: absolute;
+      box-sizing: border-box;
+      height: 22px;
+      border: 3px solid #8a5a34;
+      border-radius: 9px;
+      background: linear-gradient(#e0b982 0, #e0b982 45%, #c99a62 45%);
+      box-shadow: 0 7px 0 -1px rgba(90, 61, 30, 0.18);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* ===== くるま =====
+       .cbox      … 1台ぶんの箱（図鑑の枠 横310 × 縦220 を、倍率 s で縮めた大きさ）
+       .kuruma-hop / .kuruma-wobble … ぴょん・首をかしげる・ゆれ を受け持つ箱
+       .frame     … 図鑑の絵（横310 × 縦220）を入れる枠。左上を基準に縮める */
+    .layer {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      pointer-events: none;          /* くるまの箱だけが、さわりを受ける */
+    }
+    .cbox {
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+    .cbox .kuruma-hop,
+    .cbox .kuruma-wobble {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+    }
+    .cbox .frame {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 310px;
+      height: 220px;
+      transform-origin: 0 0;
+    }
+
+    /* 下の3台：枠ぜんたいがさわれる。ふわっと出てくる（最初の位置と大きさは変えない） */
+    .choice {
+      pointer-events: auto;
+      animation: ch-in 0.5s ease-out backwards;
+      animation-delay: var(--d, 0s);
+    }
+    @keyframes ch-in {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: none; }
+    }
+    /* えらばれたあと：ふわっと消える（えらばれた台は早く、ほかの台はゆっくり） */
+    .choice.out {
+      animation: none;               /* 出てくる動きの途中でも、すぐ消す動きに移る */
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+    .choice.out.slow { transition-duration: 0.5s; }
+
+    /* 現場のくるま：くるまの絵の形のところだけがさわれる（うしろのくるまをかくさないため）。
+       左右の動きは JavaScript が translateX で動かす */
+    .sc,
+    .sc * { pointer-events: none; }
+    .sc .kuruma-car * { pointer-events: auto; }
+    /* 止まっているあいだの、ゆったりした小さなゆれ（くるまごとに少しずらす）。CSS のアニメーションだけ */
+    .sc.idle .kuruma-wobble {
+      animation: sway 3.6s ease-in-out infinite;
+      animation-delay: var(--d, 0s);
+    }
+    @keyframes sway {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50%      { transform: translateY(-2px) rotate(0.5deg); }
+    }
+
+    /* 指マーク：下の正解のくるまを指す。くるまより手前に出す */
+    .finger-hint { z-index: 3; }
+
+    /* 動きを減らす設定：雲・建物のはね・ゆれ・出てくる動きを止める（さわった返事の動きは残す） */
+    @media (prefers-reduced-motion: reduce) {
+      .clouds { animation: none; }
+      .bld.pon svg { animation: none; }
+      .st { transition: opacity 0.2s ease; transform: none; }
+      .sc.idle .kuruma-wobble { animation: none; }
+      .choice { animation: none; }
+      .card { transition: opacity 0.2s ease; transform: none; }
+    }
+  </style>
+</head>
+<body data-scene="choose" data-stage="0">
+
+  <!-- 雲の形（ここに1回だけ書いて、<use> で何回も使う）。この SVG 自体は見えない -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="bgCloud">
+        <path fill="#e6f0f8"
+              d="M 14 52 Q 2 52 4 42 Q 6 32 18 34 Q 20 18 38 20 Q 46 8 62 12 Q 76 6 84 20 Q 100 16 104 30 Q 118 32 116 44 Q 114 54 102 54 Z"/>
+        <path fill="#ffffff"
+              d="M 14 47 Q 2 47 4 37 Q 6 27 18 29 Q 20 13 38 15 Q 46 3 62 7 Q 76 1 84 15 Q 100 11 104 25 Q 118 27 116 39 Q 114 48 102 48 Z"/>
+      </g>
+    </defs>
+  </svg>
+
+  <!-- ===== 背景（空・太陽・雲・丘・地面）===== -->
+  <div class="scenery" id="scenery" aria-hidden="true">
+    <div class="sun"></div>
+    <div class="clouds" id="clouds">
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 12%; top: 6%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-m" viewBox="0 0 120 56" style="left: 30%; top: 40%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 44%; top: 0%;"><use href="#bgCloud"/></svg>
+
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 62%; top: 6%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-m" viewBox="0 0 120 56" style="left: 80%; top: 40%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 94%; top: 0%;"><use href="#bgCloud"/></svg>
+    </div>
+    <!-- 遠くのやわらかい丘（ふちなし、低め） -->
+    <svg class="hills" id="hills" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice">
+      <path fill="#d5f0c8"
+            d="M 0 150 C 150 96 300 90 440 126 C 560 158 660 136 780 106 C 900 76 1040 84 1200 128 L 1200 300 L 0 300 Z"/>
+      <path fill="#bfe3bd"
+            d="M 0 214 C 140 178 280 174 420 196 C 560 218 700 206 820 184 C 960 160 1080 172 1200 192 L 1200 300 L 0 300 Z"/>
+    </svg>
+  </div>
+  <div class="ground" id="ground" aria-hidden="true"></div>
+
+  <!-- 建物（絵は JavaScript が入れる） -->
+  <div class="bld" id="bld" aria-hidden="true"></div>
+
+  <!-- 「つぎに やること」の絵カード（絵は JavaScript が入れる。文字なし） -->
+  <div class="card" id="card" aria-hidden="true"></div>
+
+  <!-- 上のひらがな1行 -->
+  <p class="kuruma-message message" id="msg">どの くるまが はたらくかな？</p>
+
+  <!-- 大人用のボタン（どちらも2秒長押し）。トップ画面へ戻る・音を消す -->
+  <button class="adult-btn home-btn" id="homeBtn" type="button" aria-label="もどる（2びょう ながおし）">
+    <!-- おうちの形（三角の屋根、四角いかべ、まん中に戸） -->
+    <svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="#5a3d1e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M 6 11.5 L 6 23 L 20 23 L 20 11.5" fill="#fff3c4"/>
+        <path d="M 2.5 13 L 13 3.5 L 23.5 13"/>
+        <path d="M 10.5 23 L 10.5 17 L 15.5 17 L 15.5 23"/>
+      </g>
+    </svg>
+  </button>
+  <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
+
+  <!-- 下の台（ベンチ）と、くるまを入れる層 -->
+  <div class="bench" id="bench" aria-hidden="true"></div>
+  <div class="layer" id="siteCars"></div>
+  <div class="layer" id="choices"></div>
+
+  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 順番と動き → 3択 の順に読み込む） -->
+  <script src="../../shared/kuruma-sound.js"></script>
+  <script src="../../shared/kuruma-bgm.js"></script>
+  <script src="../../shared/kuruma-touch.js"></script>
+  <script src="../../shared/kuruma-cars.js"></script>
+  <script src="../../shared/kuruma-stage.js"></script>
+  <script src="../../shared/kuruma-choice.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var K = window.Kuruma;
+      var C = K.choice;
+
+      // =====================================================
+      // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは px）
+      // =====================================================
+      var HOME_URL = "../../index.html";   // トップ画面
+      var FRAME_W = 310;          // 図鑑の絵の枠の横
+      var FRAME_H = 220;          // 図鑑の絵の枠の縦
+      var TIRE_Y = 215;           // 枠の中の、タイヤの下のはしの高さ
+      var CHOICE_LOCK = 300;      // 3台が出てから、さわりを受けるまで
+      var CHOICE_SPREAD = 1.04;   // 3台の枠の横幅 ÷ 1つぶんの場所の幅（少しだけ重ねて、くるまを大きくする）
+      var ARRIVE_DELAY = 350;     // 正解の「ピポピン♪」のあと、走り出すまで
+      var WORK_PAD = 500;         // 仕事の動きが終わってから、次へ進むまでの、よゆう
+      var COMPLETE_HOLD = 1400;   // 建物ができあがって、ながめる時間
+      var PARADE_STEP = 260;      // 走りさりで、となりのくるまが走り出すまでの間
+      var FADE_MS = 750;          // 建物の切りかえ（ふわっと消える）にかける時間
+      var MSG_ASK = "どの くるまが はたらくかな？";
+      var MSG_DONE = "できたよ！";
+
+      // くるまの仲間（ファミリー）。同じ仲間は、同じ3択に入れない。「仲間なし」は何台でもよい
+      var FAMILIES = [
+        ["shovel", "backhoe", "loader", "tractor"],                                  // ほる・すくう
+        ["bulldozer", "grader", "paver", "roller", "snowplow"],                      // ならす・しく・おす
+        ["crane", "lifttruck", "forklift", "fire", "tow"],                           // 持ち上げる・高い所
+        ["dump", "wingtruck", "carrier", "mail", "garbage", "mixer", "tanker"]       // 運ぶ・流す・のせる
+      ];
+      var NO_FAMILY = ["ambulance", "police", "taxi", "bus", "doubledecker", "sports", "shirobai", "kitchencar", "kinderbus"];
+
+      // 15個の仕事（おうち → みち → こうえん。各5つ）。card は絵カード、ans は正解のくるま
+      var JOBS = [
+        { card: "hole",     ans: "shovel" },      // おうち 1：穴をほる
+        { card: "concrete", ans: "mixer" },       //        2：コンクリートを流す
+        { card: "pallet",   ans: "forklift" },    //        3：パレットを運ぶ
+        { card: "roof",     ans: "crane" },       //        4：屋根をつり上げる
+        { card: "high",     ans: "lifttruck" },   //        5：高いところの仕上げ
+        { card: "pile",     ans: "bulldozer" },   // みち   1：土の山を押し広げる
+        { card: "gravel",   ans: "dump" },        //        2：砂利を運んでおろす
+        { card: "level",    ans: "grader" },      //        3：地面をならす
+        { card: "asphalt",  ans: "paver" },       //        4：アスファルトをしく
+        { card: "press",    ans: "roller" },      //        5：押し固める
+        { card: "trash",    ans: "garbage" },     // こうえん 1：ごみを片づける
+        { card: "sandfill", ans: "loader" },      //        2：砂場に砂を入れる
+        { card: "box",      ans: "wingtruck" },   //        3：遊具の箱を運ぶ
+        { card: "slide",    ans: "crane" },       //        4：すべりだいをつり上げる
+        { card: "water",    ans: "tanker" }       //        5：水を運ぶ
+      ];
+      var LOTS = ["house", "road", "park"];       // 5つの仕事ごとに、建物が変わる
+
+      // 同じ仲間の全部の組（kuruma-choice.js の pick に「同じ3択に入れない組」として渡す）
+      var NG_PAIRS = [];
+      var FAMILY_OF = {};
+      FAMILIES.forEach(function (list, fi) {
+        for (var a = 0; a < list.length; a++) {
+          FAMILY_OF[list[a]] = fi;
+          for (var b = a + 1; b < list.length; b++) NG_PAIRS.push([list[a], list[b]]);
+        }
+      });
+      var ALL_IDS = [];
+      FAMILIES.forEach(function (list) { ALL_IDS = ALL_IDS.concat(list); });
+      ALL_IDS = ALL_IDS.concat(NO_FAMILY);          // 30台
+
+      // ページの部品
+      var body = document.body;
+      var sceneryEl = document.getElementById("scenery");
+      var cloudsEl = document.getElementById("clouds");
+      var sunEl = document.querySelector(".sun");
+      var hillsEl = document.getElementById("hills");
+      var groundEl = document.getElementById("ground");
+      var bld = document.getElementById("bld");
+      var card = document.getElementById("card");
+      var msg = document.getElementById("msg");
+      var homeBtn = document.getElementById("homeBtn");
+      var muteBtn = document.getElementById("muteBtn");
+      var bench = document.getElementById("bench");
+      var siteLayer = document.getElementById("siteCars");
+      var choiceLayer = document.getElementById("choices");
+
+      // =====================================================
+      // 絵（建物 3つ × 5段階、絵カード 15枚）。どれも SVG で、文字なし
+      //   線は こげ茶（#7a5230）。建物の枠は 横240 × 縦170（地面にふれるのは下のほう）
+      //   建物の段階は <g class="st" data-n="何段階目から"> で、data-hide は「何段階目で消えるか」
+      // =====================================================
+      var ST = ' stroke="#7a5230" stroke-width="2" stroke-linejoin="round"';
+      var ST_THIN = ' stroke="#7a5230" stroke-width="1.5" stroke-linejoin="round"';
+
+      // ----- 建物：おうち -----
+      var ART_HOUSE =
+        // 0段階：なにもない空き地に、目じるしのくい
+        '<g class="st" data-n="0" data-hide="1"><g' + ST + '>' +
+          '<rect x="40" y="140" width="5" height="16" fill="#c99a62"/><rect x="196" y="140" width="5" height="16" fill="#c99a62"/>' +
+          '<rect x="52" y="152" width="5" height="12" fill="#c99a62"/><rect x="184" y="152" width="5" height="12" fill="#c99a62"/>' +
+        '</g></g>' +
+        // 1：基礎の穴（土の山と、点線）
+        '<g class="st" data-n="1">' +
+          '<ellipse cx="34" cy="154" rx="22" ry="8" fill="#b88a58"/><ellipse cx="208" cy="155" rx="20" ry="7" fill="#b88a58"/>' +
+          '<ellipse cx="120" cy="148" rx="82" ry="15" fill="#c8a878"/>' +
+          '<ellipse cx="120" cy="148" rx="72" ry="11" fill="#8a5f3a"/>' +
+          '<ellipse cx="120" cy="151" rx="58" ry="6.5" fill="#6e4a2c"/>' +
+          '<ellipse cx="120" cy="148" rx="77" ry="13" fill="none" stroke="#fff6e4" stroke-width="2.5" stroke-dasharray="7 6"/>' +
+        '</g>' +
+        // 2：土台（灰色）
+        '<g class="st" data-n="2"><g' + ST + '>' +
+          '<path d="M34 146 L52 128 L188 128 L206 146 Z" fill="#d6dae0"/>' +
+          '<rect x="34" y="146" width="172" height="16" rx="2" fill="#aab0b9"/>' +
+          '<path d="M60 138 H180" fill="none" stroke="#eef0f3" stroke-width="3" stroke-linecap="round"/>' +
+        '</g></g>' +
+        // 3：柱と壁
+        '<g class="st" data-n="3"><g' + ST + '>' +
+          '<rect x="54" y="78" width="132" height="64" fill="#fff1dc"/>' +
+          '<rect x="50" y="74" width="10" height="70" fill="#c99a62"/><rect x="180" y="74" width="10" height="70" fill="#c99a62"/>' +
+          '<rect x="96" y="78" width="8" height="64" fill="#c99a62"/><rect x="136" y="78" width="8" height="64" fill="#c99a62"/>' +
+          '<rect x="46" y="68" width="148" height="10" rx="2" fill="#b9854f"/>' +
+        '</g></g>' +
+        // 4：屋根（赤）
+        '<g class="st" data-n="4"><g' + ST + '>' +
+          '<path d="M30 80 L120 14 L210 80 Z" fill="#e86a5a"/>' +
+          '<path d="M30 80 L210 80 L204 90 L36 90 Z" fill="#cf5648"/>' +
+          '<path d="M52 74 L118 25" fill="none" stroke="#f59a8c" stroke-width="4" stroke-linecap="round"/>' +
+        '</g></g>' +
+        // 5：窓・ドア・えんとつ・植えこみ
+        '<g class="st" data-n="5"><g' + ST + '>' +
+          '<path d="M156 41 L156 28 L174 28 L174 54 Z" fill="#c9694f"/><rect x="153" y="22" width="24" height="7" rx="2" fill="#a8523d"/>' +
+          '<rect x="62" y="94" width="30" height="28" fill="#bfe3f6"/><path d="M77 94 V122 M62 108 H92" fill="none"/>' +
+          '<rect x="148" y="94" width="30" height="28" fill="#bfe3f6"/><path d="M163 94 V122 M148 108 H178" fill="none"/>' +
+          '<rect x="108" y="98" width="24" height="44" rx="2" fill="#b87c4c"/><circle cx="126" cy="122" r="2.2" fill="#fff1dc" stroke="none"/>' +
+          '<circle cx="34" cy="152" r="11" fill="#8fcf86"/><circle cx="46" cy="156" r="8" fill="#7fbf7a"/>' +
+          '<circle cx="206" cy="152" r="11" fill="#8fcf86"/><circle cx="194" cy="156" r="8" fill="#7fbf7a"/>' +
+        '</g>' +
+          '<circle cx="170" cy="14" r="6" fill="#ffffff" opacity="0.9"/><circle cx="179" cy="6" r="4.5" fill="#ffffff" opacity="0.9"/>' +
+        '</g>';
+
+      // ----- 建物：みち（奥へのびる道。上のほうがせまい）-----
+      var ROAD_POLY = "88,92 152,92 232,158 8,158";
+      var GRAVEL = [[110, 100], [128, 104], [120, 112], [100, 118], [140, 120], [88, 128], [118, 126], [152, 130],
+                    [70, 140], [104, 138], [136, 142], [170, 144], [48, 150], [90, 150], [124, 152], [160, 153],
+                    [200, 152], [30, 154]];
+      var gravelSvg = "";
+      GRAVEL.forEach(function (p, i) {
+        gravelSvg += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (3 + (i % 3) * 0.8).toFixed(1) +
+          '" fill="' + ["#a8a39a", "#c4bfb4", "#8f8a82"][i % 3] + '" stroke="none"/>';
+      });
+      var ART_ROAD =
+        // 0段階：大きな土の山
+        '<g class="st" data-n="0" data-hide="1"><g' + ST + '>' +
+          '<path d="M66 156 Q90 96 120 92 Q150 96 174 156 Z" fill="#b98c5a"/>' +
+          '<path d="M96 130 Q106 112 120 108" fill="none" stroke="#d2a874" stroke-width="4" stroke-linecap="round"/>' +
+        '</g></g>' +
+        // 1：山が広がって、道の場所がひらける
+        '<g class="st" data-n="1"><g' + ST + '>' +
+          '<polygon points="' + ROAD_POLY + '" fill="#f0dcb4" stroke="#c8a878"/>' +
+          '<path d="M0 160 Q6 138 28 138 Q48 140 52 160 Z" fill="#b98c5a"/>' +
+          '<path d="M240 160 Q234 138 212 138 Q192 140 188 160 Z" fill="#b98c5a"/>' +
+          '<path d="M60 100 Q68 88 82 90 Q92 94 92 100 Z" fill="#b98c5a"/>' +
+          '<path d="M148 100 Q148 90 160 88 Q174 90 180 100 Z" fill="#b98c5a"/>' +
+        '</g></g>' +
+        // 2：砂利（小さな丸い石）
+        '<g class="st" data-n="2">' + gravelSvg + '</g>' +
+        // 3：ならされた平らな地面
+        '<g class="st" data-n="3">' +
+          '<polygon points="' + ROAD_POLY + '" fill="#d9c298" opacity="0.92"/>' +
+          '<path d="M104 100 L66 150 M120 100 L120 152 M136 100 L174 150" fill="none" stroke="#c9b084" stroke-width="2.5" stroke-linecap="round"/>' +
+        '</g>' +
+        // 4：黒い道（アスファルト）
+        '<g class="st" data-n="4"><g' + ST + '>' +
+          '<polygon points="' + ROAD_POLY + '" fill="#6b7080"/>' +
+          '<path d="M100 97 L140 97" fill="none" stroke="#8a90a0" stroke-width="3" stroke-linecap="round"/>' +
+        '</g></g>' +
+        // 5：白線がそろう
+        '<g class="st" data-n="5" stroke="none" fill="#ffffff">' +
+          '<polygon points="118.5,96 121.5,96 122,104 118,104"/><polygon points="118,111 122,111 122.8,121 117.2,121"/>' +
+          '<polygon points="117.2,128 122.8,128 124,140 116,140"/><polygon points="116,147 124,147 125.5,158 114.5,158"/>' +
+          '<path d="M91 96 L17 154" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>' +
+          '<path d="M149 96 L223 154" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>' +
+        '</g>';
+
+      // ----- 建物：こうえん -----
+      var flowerSvg = "";
+      [[104, 150, "#f28ca6"], [118, 154, "#f7c33c"], [132, 149, "#ffffff"], [152, 156, "#f28ca6"],
+       [168, 151, "#ffffff"], [184, 157, "#f7c33c"], [64, 156, "#ffffff"], [78, 160, "#f28ca6"]].forEach(function (f) {
+        flowerSvg += '<path d="M' + f[0] + ' ' + f[1] + ' V' + (f[1] + 8) + '" fill="none" stroke="#5fa05a" stroke-width="2"/>' +
+          '<circle cx="' + f[0] + '" cy="' + f[1] + '" r="4.4" fill="' + f[2] + '" stroke="#b08a5a" stroke-width="1"/>' +
+          '<circle cx="' + f[0] + '" cy="' + f[1] + '" r="1.6" fill="#f7c33c" stroke="none"/>';
+      });
+      var ART_PARK =
+        // 0段階：落ち葉とごみ（まだ ちらかっている）
+        '<g class="st" data-n="0" data-hide="1"><g' + ST_THIN + '>' +
+          '<ellipse cx="50" cy="146" rx="9" ry="4.5" fill="#d98a3d" transform="rotate(-20 50 146)"/>' +
+          '<ellipse cx="86" cy="154" rx="9" ry="4.5" fill="#e0a64a" transform="rotate(25 86 154)"/>' +
+          '<ellipse cx="150" cy="144" rx="9" ry="4.5" fill="#c9702f" transform="rotate(10 150 144)"/>' +
+          '<ellipse cx="190" cy="152" rx="9" ry="4.5" fill="#d98a3d" transform="rotate(-30 190 152)"/>' +
+          '<ellipse cx="120" cy="158" rx="9" ry="4.5" fill="#e0a64a" transform="rotate(-8 120 158)"/>' +
+          '<circle cx="104" cy="146" r="6" fill="#f4efe6"/><circle cx="170" cy="156" r="5.5" fill="#f4efe6"/>' +
+          '<circle cx="70" cy="140" r="5" fill="#f4efe6"/>' +
+        '</g></g>' +
+        // 1：きれいな草の空き地
+        '<g class="st" data-n="1">' +
+          '<ellipse cx="120" cy="140" rx="110" ry="24" fill="#9ed49a" stroke="#6fb06a" stroke-width="2"/>' +
+          '<path d="M58 138 L61 130 L64 138 M64 138 L68 131 L71 138 M176 134 L179 126 L182 134 M182 134 L186 127 L189 134" fill="none" stroke="#6fb06a" stroke-width="2" stroke-linecap="round"/>' +
+        '</g>' +
+        // 2：砂場
+        '<g class="st" data-n="2">' +
+          '<path d="M24 126 L92 126 L102 146 L14 146 Z" fill="#f3dc9c"/>' +
+          '<circle cx="40" cy="134" r="1.6" fill="#d9bd78"/><circle cx="62" cy="138" r="1.6" fill="#d9bd78"/><circle cx="80" cy="132" r="1.6" fill="#d9bd78"/>' +
+          '<path d="M24 126 L92 126 L102 146 L14 146 Z" fill="none" stroke="#a8743c" stroke-width="4.5" stroke-linejoin="round"/>' +
+        '</g>' +
+        // 3：遊具のもとの箱（4段階目で、すべりだいとベンチに かわる）
+        '<g class="st" data-n="3" data-hide="4"><g' + ST + '>' +
+          '<rect x="148" y="122" width="52" height="34" fill="#d9ac6d"/>' +
+          '<path d="M148 122 L158 112 L210 112 L200 122 Z" fill="#e8c48a"/>' +
+          '<path d="M200 122 L210 112 L210 146 L200 156 Z" fill="#bd8f50"/>' +
+          '<rect x="170" y="122" width="8" height="34" fill="#e86a5a"/>' +
+          '<circle cx="168" cy="117" r="5" fill="#e86a5a"/><circle cx="182" cy="117" r="5" fill="#e86a5a"/>' +
+        '</g></g>' +
+        // 4：すべりだいとベンチ
+        '<g class="st" data-n="4"><g' + ST + '>' +
+          // ベンチ
+          '<rect x="94" y="110" width="40" height="6" rx="2" fill="#c99a62"/>' +
+          '<rect x="98" y="116" width="4" height="8" fill="#a8743c"/><rect x="126" y="116" width="4" height="8" fill="#a8743c"/>' +
+          '<rect x="94" y="124" width="40" height="7" rx="2" fill="#c99a62"/>' +
+          '<rect x="98" y="131" width="5" height="14" fill="#a8743c"/><rect x="125" y="131" width="5" height="14" fill="#a8743c"/>' +
+          // すべりだい（はしご・台・すべる板）
+          '<path d="M146 144 L152 102 M158 144 L162 104" fill="none" stroke="#a8743c" stroke-width="4" stroke-linecap="round"/>' +
+          '<path d="M148 130 L159 130 M149 118 L160 118 M151 108 L162 108" fill="none" stroke="#a8743c" stroke-width="3"/>' +
+          '<rect x="158" y="96" width="22" height="7" rx="2" fill="#c99a62"/>' +
+          '<path d="M178 99 Q196 104 214 144" fill="none" stroke="#7a5230" stroke-width="15" stroke-linecap="round"/>' +
+          '<path d="M178 99 Q196 104 214 144" fill="none" stroke="#e86a5a" stroke-width="11" stroke-linecap="round"/>' +
+        '</g></g>' +
+        // 5：木と花
+        '<g class="st" data-n="5"><g' + ST + '>' +
+          '<rect x="18" y="92" width="9" height="40" fill="#a8743c"/>' +
+          '<circle cx="22" cy="76" r="20" fill="#6fb066"/><circle cx="10" cy="88" r="13" fill="#5fa05a"/><circle cx="36" cy="88" r="13" fill="#5fa05a"/>' +
+          '<rect x="220" y="100" width="8" height="34" fill="#a8743c"/>' +
+          '<circle cx="224" cy="84" r="17" fill="#6fb066"/><circle cx="213" cy="96" r="11" fill="#5fa05a"/><circle cx="235" cy="96" r="11" fill="#5fa05a"/>' +
+        '</g>' + flowerSvg + '</g>';
+
+      var LOT_ART = { house: ART_HOUSE, road: ART_ROAD, park: ART_PARK };
+
+      // ----- 絵カード（枠は 横160 × 縦110）-----
+      var GRD = '<rect x="0" y="84" width="160" height="26" fill="#e2c7a0"/><rect x="0" y="84" width="160" height="3" fill="#c8a878"/>';
+      var LAWN = '<rect x="0" y="84" width="160" height="26" fill="#9ed49a"/><rect x="0" y="84" width="160" height="3" fill="#7fbf7a"/>';
+      // やじるし（やさしい赤）
+      function arrowPath(d) {
+        return '<path d="' + d + '" fill="none" stroke="#e86a5a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+      function downArrow(x, y, len) {
+        return arrowPath("M" + x + " " + y + " L" + x + " " + (y + len) + " M" + (x - 10) + " " + (y + len - 12) +
+          " L" + x + " " + (y + len) + " L" + (x + 10) + " " + (y + len - 12));
+      }
+      function upArrow(x, y, len) {
+        return arrowPath("M" + x + " " + (y + len) + " L" + x + " " + y + " M" + (x - 10) + " " + (y + 12) +
+          " L" + x + " " + y + " L" + (x + 10) + " " + (y + 12));
+      }
+      function drop(x, y) {
+        return '<path d="M0 -7 Q6 2 0 6 Q-6 2 0 -7 Z" transform="translate(' + x + ' ' + y +
+          ')" fill="#6bb8e8" stroke="#3f8fc8" stroke-width="1.5" stroke-linejoin="round"/>';
+      }
+      var CARD_ART = {
+        // 地面に穴をほる：土の山と、点線の穴
+        hole: GRD +
+          '<g' + ST + '><ellipse cx="28" cy="88" rx="26" ry="8" fill="#b88a58"/><ellipse cx="134" cy="88" rx="24" ry="7" fill="#b88a58"/></g>' +
+          '<ellipse cx="80" cy="94" rx="40" ry="11" fill="#8a5f3a"/><ellipse cx="80" cy="97" rx="30" ry="6" fill="#6e4a2c"/>' +
+          '<ellipse cx="80" cy="94" rx="47" ry="13" fill="none" stroke="#fff6e4" stroke-width="2.5" stroke-dasharray="7 6"/>' +
+          downArrow(80, 14, 42),
+        // 土台にコンクリートを流す：木のわくと、灰色のコンクリート
+        concrete: GRD +
+          '<g' + ST + '>' +
+            '<rect x="22" y="62" width="86" height="26" fill="#c99a62"/>' +
+            '<path d="M22 62 L36 50 L122 50 L108 62 Z" fill="#cfd4db"/>' +
+            '<path d="M22 75 H108" fill="none" stroke="#a8743c"/>' +
+            '<path d="M96 8 L142 8 L132 30 L106 30 Z" fill="#9aa0a8"/>' +
+          '</g>' +
+          '<path d="M116 30 Q113 42 116 54" fill="none" stroke="#aab0b9" stroke-width="10" stroke-linecap="round"/>',
+        // 木のパレットを持ち上げて運ぶ
+        pallet: GRD +
+          '<g' + ST + '>' +
+            '<rect x="38" y="44" width="62" height="8" fill="#e0b87c"/><rect x="38" y="52" width="62" height="8" fill="#d6a868"/>' +
+            '<rect x="22" y="60" width="94" height="9" fill="#c99a62"/>' +
+            '<rect x="28" y="69" width="14" height="9" fill="#b9854f"/><rect x="62" y="69" width="14" height="9" fill="#b9854f"/><rect x="96" y="69" width="14" height="9" fill="#b9854f"/>' +
+            '<rect x="22" y="78" width="94" height="6" fill="#c99a62"/>' +
+          '</g>' + upArrow(140, 26, 38),
+        // 大きな屋根をつり上げる：フックとひもで つるした赤い屋根
+        roof: GRD +
+          '<rect x="34" y="66" width="80" height="18" fill="#fff1dc" stroke="#7a5230" stroke-width="2" stroke-dasharray="6 4"/>' +
+          '<path d="M74 6 L48 40 M74 6 L100 40" fill="none" stroke="#7a5230" stroke-width="2"/>' +
+          '<circle cx="74" cy="5" r="4" fill="#a8adb5" stroke="#7a5230" stroke-width="2"/>' +
+          '<g' + ST + '><path d="M30 46 L74 14 L118 46 Z" fill="#e86a5a"/><path d="M30 46 L118 46 L114 53 L34 53 Z" fill="#cf5648"/></g>' +
+          upArrow(142, 24, 38),
+        // 高いところの仕上げ：高いえんとつと壁
+        high: GRD +
+          '<g' + ST + '>' +
+            '<rect x="22" y="52" width="62" height="32" fill="#fff1dc"/><rect x="34" y="60" width="16" height="14" fill="#bfe3f6"/>' +
+            '<rect x="92" y="14" width="22" height="70" fill="#c9694f"/>' +
+            '<path d="M92 30 H114 M92 46 H114 M92 62 H114" fill="none" stroke="#a8523d"/>' +
+            '<rect x="89" y="9" width="28" height="7" rx="2" fill="#a8523d"/>' +
+          '</g>' + upArrow(140, 16, 44),
+        // 土の山を押し広げる：山と、左右のやじるし
+        pile: GRD +
+          '<g' + ST + '><path d="M42 88 Q66 32 80 30 Q94 32 118 88 Z" fill="#b98c5a"/></g>' +
+          '<path d="M74 52 Q80 44 88 46" fill="none" stroke="#d2a874" stroke-width="4" stroke-linecap="round"/>' +
+          arrowPath("M36 62 L12 62 M22 52 L10 62 L22 72") + arrowPath("M124 62 L148 62 M138 52 L150 62 L138 72"),
+        // 砂利を運んでおろす：石の山と、落ちてくる石
+        gravel: GRD +
+          '<g' + ST + '><path d="M30 88 Q80 36 130 88 Z" fill="#b5b0a6"/>' +
+            '<circle cx="64" cy="76" r="5" fill="#9e988f"/><circle cx="82" cy="64" r="5" fill="#cfc9bd"/><circle cx="98" cy="78" r="5" fill="#9e988f"/>' +
+            '<circle cx="50" cy="84" r="4.5" fill="#cfc9bd"/><circle cx="114" cy="84" r="4.5" fill="#cfc9bd"/><circle cx="80" cy="82" r="4.5" fill="#9e988f"/>' +
+            '<circle cx="80" cy="12" r="5" fill="#9e988f"/><circle cx="70" cy="26" r="5" fill="#cfc9bd"/><circle cx="92" cy="24" r="5" fill="#9e988f"/>' +
+          '</g>' + downArrow(144, 22, 36),
+        // でこぼこの地面をならす：でこぼこと、平らな点線
+        level: GRD +
+          '<path d="M0 76 Q10 60 22 76 Q34 92 46 76 Q58 60 70 76 Q82 92 94 76 Q106 60 118 76 Q130 92 142 76 Q150 68 160 74 L160 110 L0 110 Z" fill="#c9a97c" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M0 66 H160" fill="none" stroke="#8a5a34" stroke-width="2.5" stroke-dasharray="9 7"/>' +
+          downArrow(80, 4, 30),
+        // アスファルトをしく：黒い道
+        asphalt: GRD +
+          '<polygon points="50,38 110,38 150,92 10,92" fill="#6b7080" stroke="#7a5230" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M60 44 L100 44" fill="none" stroke="#8a90a0" stroke-width="3" stroke-linecap="round"/>' +
+          '<path d="M64 26 Q60 18 66 12 M80 26 Q76 18 82 12 M96 26 Q92 18 98 12" fill="none" stroke="#c9d3dc" stroke-width="3.5" stroke-linecap="round"/>',
+        // 道を押し固める：ぺたんこの黒い道と、おすやじるし
+        press: GRD +
+          '<rect x="14" y="66" width="132" height="22" rx="6" fill="#6b7080" stroke="#7a5230" stroke-width="2"/>' +
+          '<path d="M28 77 H132" fill="none" stroke="#8a90a0" stroke-width="3" stroke-linecap="round"/>' +
+          downArrow(80, 6, 46),
+        // ごみ・落ち葉を片づける：落ち葉とごみ → ごみ箱
+        trash: LAWN +
+          '<g' + ST_THIN + '>' +
+            '<ellipse cx="26" cy="94" rx="10" ry="5" fill="#d98a3d" transform="rotate(-20 26 94)"/>' +
+            '<ellipse cx="50" cy="98" rx="10" ry="5" fill="#e0a64a" transform="rotate(25 50 98)"/>' +
+            '<ellipse cx="38" cy="104" rx="10" ry="5" fill="#c9702f" transform="rotate(-8 38 104)"/>' +
+            '<circle cx="62" cy="90" r="6" fill="#f4efe6"/><circle cx="20" cy="102" r="5" fill="#f4efe6"/>' +
+          '</g>' +
+          '<g' + ST + '><path d="M116 54 L148 54 L144 90 L120 90 Z" fill="#8fb7d8"/><rect x="112" y="46" width="40" height="9" rx="3" fill="#6f9bc0"/>' +
+            '<path d="M128 60 V84 M136 60 V84" fill="none" stroke="#6f9bc0"/></g>' +
+          arrowPath("M72 66 L100 66 M90 56 L101 66 L90 76"),
+        // 砂場の砂をすくって入れる：からの砂場と、砂の山
+        sandfill: LAWN +
+          '<g' + ST + '><path d="M72 62 L146 62 L156 90 L62 90 Z" fill="#f3dc9c"/>' +
+            '<path d="M72 62 L146 62 L156 90 L62 90 Z" fill="none" stroke="#a8743c" stroke-width="5"/>' +
+            '<path d="M4 94 Q20 52 44 94 Z" fill="#f3dc9c"/></g>' +
+          arrowPath("M36 46 L62 46 M52 36 L63 46 L52 56"),
+        // 遊具・ベンチの箱を運ぶ：リボンのついた木の箱
+        box: LAWN +
+          '<g' + ST + '>' +
+            '<rect x="40" y="48" width="72" height="40" fill="#d9ac6d"/>' +
+            '<path d="M40 48 L54 36 L126 36 L112 48 Z" fill="#e8c48a"/>' +
+            '<path d="M112 48 L126 36 L126 76 L112 88 Z" fill="#bd8f50"/>' +
+            '<rect x="72" y="48" width="9" height="40" fill="#e86a5a"/>' +
+            '<circle cx="68" cy="32" r="7" fill="#e86a5a"/><circle cx="86" cy="32" r="7" fill="#e86a5a"/>' +
+          '</g>' + arrowPath("M132 62 L150 62 M141 52 L151 62 L141 72"),   // 横へ運ぶ（右向き）
+        // すべりだいをつり上げて置く：つるしたすべりだいと、置く場所の点線
+        slide: LAWN +
+          '<ellipse cx="82" cy="94" rx="40" ry="9" fill="none" stroke="#5fa05a" stroke-width="2.5" stroke-dasharray="6 5"/>' +
+          '<path d="M82 4 L44 36 M82 4 L120 62" fill="none" stroke="#7a5230" stroke-width="2"/>' +
+          '<circle cx="82" cy="4" r="4" fill="#a8adb5" stroke="#7a5230" stroke-width="2"/>' +
+          '<path d="M40 38 Q74 40 122 66" fill="none" stroke="#7a5230" stroke-width="17" stroke-linecap="round"/>' +
+          '<path d="M40 38 Q74 40 122 66" fill="none" stroke="#e86a5a" stroke-width="13" stroke-linecap="round"/>' +
+          downArrow(142, 26, 36),
+        // 木や花だんに水を運ぶ：水のしずくと、花だん
+        water: LAWN +
+          '<g' + ST + '><rect x="24" y="74" width="112" height="14" rx="6" fill="#8a5f3a"/></g>' +
+          '<path d="M46 74 V64 M46 70 Q40 66 42 61 M46 67 Q52 63 50 59 M80 74 V62 M80 69 Q74 65 76 60 M80 66 Q86 62 84 58 M114 74 V64 M114 70 Q108 66 110 61 M114 67 Q120 63 118 59" fill="none" stroke="#5fa05a" stroke-width="3" stroke-linecap="round"/>' +
+          drop(50, 20) + drop(82, 12) + drop(112, 24) + drop(66, 38) + drop(98, 42) + drop(132, 44)
+      };
+
+      // =====================================================
+      // 状態
+      // =====================================================
+      var jobNo = 0;              // いまの仕事（0〜14）。建物は 5つごとに変わる
+      var scene = "choose";       // choose・working・complete・parade
+      var siteCars = [];          // 現場のくるま（来た順）
+      var choices = [];           // 下の3台
+      var answerId = "";          // いまの問題の正解
+      var wrongCount = 0;         // いまの問題で、ちがうくるまをさわった回数
+      var acceptAt = 0;           // この時刻までは、3台のさわりを受けない
+      var carCount = 0;           // 現場のくるまの番号（data-cid 用）
+      var timers = [];            // 予約したタイマー（片づけで、まとめて止める）
+      var epoch = 0;              // 片づけるたびに増える。古い予約が動かないようにする
+      var recent = [];            // 最近6問の3台の組（まちがいの偏りをおさえる）
+      var prevSet = null;         // 前の問題の3台の組
+      var placer = C.places(Math.random, 3);   // 正解の場所（3回続けて同じにしない）
+      var firstQuestion = true;   // 最初の1問目だけ、指マークを出す
+      var hintActive = false;     // 指マークが出ているか
+      var L = null;               // 画面の大きさ・場所（layout で決める）
+      var layoutKey = "";         // 前に場所を決めたときの画面の形
+
+      var hint = K.touch.createHint();
+      document.body.appendChild(hint);
+
+      function clamp(lo, v, hi) { return Math.max(lo, Math.min(hi, v)); }
+      function div(cls) {
+        var d = document.createElement("div");
+        if (cls) d.className = cls;
+        return d;
+      }
+
+      // ===== 予約（タイマー）=====
+      // 予約はここを通す。片づけ（clearTimers）で、まとめて止められる
+      function later(fn, ms) {
+        var my = epoch;
+        var id = setTimeout(function () {
+          var i = timers.indexOf(id);
+          if (i >= 0) timers.splice(i, 1);
+          if (my !== epoch) return;
+          fn();
+        }, ms);
+        timers.push(id);
+        return id;
+      }
+      function clearTimers() {
+        for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+        timers = [];
+        epoch++;
+      }
+
+      // ===== 今の場面を、<body> に書く（テストの台本が場面を待てるように）=====
+      function setScene(s) {
+        scene = s;
+        body.setAttribute("data-scene", s);
+      }
+      function setMsg(text) { msg.textContent = text; }
+
+      // =====================================================
+      // 建物
+      // =====================================================
+      function renderLot(name) {
+        bld.innerHTML = '<svg viewBox="0 0 240 170" focusable="false">' + LOT_ART[name] + '</svg>';
+        setStage(0);
+        body.setAttribute("data-lot", name);
+      }
+      // 段階 n までの絵を出す（前の段階に足していく。data-hide の段階になったら消える）
+      function setStage(n) {
+        var gs = bld.querySelectorAll(".st");
+        for (var i = 0; i < gs.length; i++) {
+          var from = parseInt(gs[i].getAttribute("data-n"), 10);
+          var hide = gs[i].getAttribute("data-hide");
+          var on = n >= from && !(hide !== null && n >= parseInt(hide, 10));
+          gs[i].classList.toggle("on", on);
+        }
+        body.setAttribute("data-stage", String(n));
+      }
+      function ponBuilding() {
+        bld.classList.remove("pon");
+        void bld.offsetWidth;
+        bld.classList.add("pon");
+      }
+      bld.addEventListener("animationend", function () { bld.classList.remove("pon"); });
+
+      // =====================================================
+      // 絵カード
+      // =====================================================
+      function showCard(name) {
+        card.innerHTML = '<svg viewBox="0 0 160 110" preserveAspectRatio="xMidYMid meet" focusable="false">' + CARD_ART[name] + '</svg>';
+        card.classList.remove("show");
+        void card.offsetWidth;
+        card.classList.add("show");
+      }
+      function hideCard() { card.classList.remove("show"); }
+
+      // =====================================================
+      // くるまの箱（下の3台も、現場のくるまも、同じ作り）
+      //   .cbox > .kuruma-hop > .kuruma-wobble > .frame（310×220）> 図鑑の絵
+      // =====================================================
+      function makeBox(id) {
+        var car = K.cars.create(id);
+        var outer = div("cbox");
+        var hopBox = div("kuruma-hop");
+        var wob = div("kuruma-wobble");
+        var frame = div("frame");
+        car.el.style.left = ((FRAME_W - car.width) / 2) + "px";   // 枠の横のまん中
+        frame.appendChild(car.el);
+        wob.appendChild(frame);
+        hopBox.appendChild(wob);
+        outer.appendChild(hopBox);
+        return { id: id, car: car, outer: outer, hopBox: hopBox, wob: wob, frame: frame,
+                 hopper: K.stage.hopper(hopBox), s: 1 };
+      }
+      // 倍率 s に合わせる
+      function setScale(b, s) {
+        b.s = s;
+        b.outer.style.width = (FRAME_W * s) + "px";
+        b.outer.style.height = (FRAME_H * s) + "px";
+        b.frame.style.transform = "scale(" + s + ")";
+      }
+
+      // =====================================================
+      // 問題（3台）を作る
+      // =====================================================
+      function seenCounts() {
+        var s = {};
+        recent.forEach(function (set) {
+          set.forEach(function (id) { s[id] = (s[id] || 0) + 1; });
+        });
+        return s;
+      }
+      // 正解 ans と、まちがい2台（同じ仲間は入れない。現場にいるくるまは出さない）
+      function pickSet(ans) {
+        var present = {};
+        siteCars.forEach(function (c) { present[c.id] = true; });
+        var pool = ALL_IDS.filter(function (id) { return id === ans || !present[id]; });
+        var set = null;
+        // まちがいの1台は、できるだけ「仲間のある」くるまにする（仲間なしだけだと、すぐ分かってしまうため）
+        for (var t = 0; t < 8; t++) {
+          var s = C.pick(ans, pool, NG_PAIRS, 3, prevSet, Math.random, seenCounts());
+          if (!s) continue;
+          set = s;
+          if (FAMILY_OF[s[1]] !== undefined || FAMILY_OF[s[2]] !== undefined) break;
+        }
+        if (!set) set = C.pick(ans, ALL_IDS, NG_PAIRS, 3, null, Math.random, null);
+        if (!set) set = [ans, "taxi", "bus"];      // ここには来ないはず（念のため）
+        prevSet = set.slice();
+        recent.push(set.slice());
+        if (recent.length > 6) recent.shift();
+        return set;
+      }
+
+      function buildChoices(ans) {
+        var set = pickSet(ans);
+        var others = [set[1], set[2]];
+        if (Math.random() < 0.5) others.reverse();
+        var place = placer.next();
+        var k = 0;
+        clearChoices();
+        for (var i = 0; i < 3; i++) {
+          var id = (i === place) ? ans : others[k++];
+          var b = makeBox(id);
+          b.outer.className = "cbox choice";
+          b.outer.setAttribute("data-correct", id === ans ? "true" : "false");
+          b.outer.style.setProperty("--d", (i * 0.08).toFixed(2) + "s");
+          choiceLayer.appendChild(b.outer);
+          choices.push(b);
+        }
+        layoutChoices();
+      }
+      function clearChoices() {
+        for (var i = 0; i < choices.length; i++) {
+          C.clearGlow(choices[i].frame);
+          if (choices[i].outer.parentNode) choices[i].outer.parentNode.removeChild(choices[i].outer);
+        }
+        choices = [];
+      }
+      function hopEls() {
+        return choices.map(function (b) { return b.hopBox; });
+      }
+      function answerBox() {
+        for (var i = 0; i < choices.length; i++) if (choices[i].id === answerId) return choices[i];
+        return null;
+      }
+
+      // 新しい問題を始める
+      function beginQuestion() {
+        var job = JOBS[jobNo];
+        answerId = job.ans;
+        setScene("choose");
+        setMsg(MSG_ASK);
+        showCard(job.card);
+        buildChoices(job.ans);
+        wrongCount = 0;
+        acceptAt = Date.now() + CHOICE_LOCK;
+        if (firstQuestion) {
+          firstQuestion = false;
+          hintActive = true;
+          K.touch.showHint(hint);
+          placeHint();
+        }
+      }
+
+      // =====================================================
+      // 指マーク（1問目だけ。正解のくるまを、上から指す。さわったら消えて、もう出さない）
+      // =====================================================
+      function placeHint() {
+        if (!hintActive) return;
+        var b = answerBox();
+        if (!b) return;
+        var tipX = parseFloat(b.outer.style.left) + ((FRAME_W - b.car.width) / 2 + b.car.tip.x) * b.s;
+        var tipY = parseFloat(b.outer.style.top) + b.car.tip.y * b.s;
+        var fit = K.touch.hintFit(tipX, tipY, [msg, homeBtn, muteBtn, card]);
+        hint.style.setProperty("--hs", fit.scale);
+        hint.style.left = (tipX - K.touch.HINT_TIP_X * fit.scale) + "px";
+        hint.style.top = (tipY - K.touch.HINT_HEIGHT * fit.scale + fit.drop) + "px";
+      }
+      function hideHintForever() {
+        if (!hintActive) return;
+        hintActive = false;
+        K.touch.hideHint(hint);
+      }
+
+      // =====================================================
+      // 現場のくるまの動かし方（左右の動きは transform の translateX）
+      // =====================================================
+      function jumpTo(c, x) {
+        clearTimeout(c.moveTimer);
+        c.outer.classList.remove("moving");
+        c.outer.style.transition = "none";
+        c.outer.style.transform = "translateX(" + x + "px)";
+        c.x = x;
+        void c.outer.offsetWidth;   // 一度反映させる（次の動きがアニメーションになるように）
+      }
+      // ms ミリ秒かけて x へ動かす。動いているあいだだけ、タイヤが回る。終わったら onEnd(c)
+      function driveTo(c, x, ms, ease, onEnd) {
+        if (c.outer.classList.contains("moving")) jumpTo(c, curX(c));   // 動いている途中なら、いまの位置から
+        clearTimeout(c.moveTimer);
+        c.outer.classList.remove("idle");
+        c.outer.style.transition = "transform " + ms + "ms " + ease;
+        c.outer.style.transform = "translateX(" + x + "px)";
+        c.x = x;
+        c.outer.classList.add("moving");
+        var my = epoch;                 // 片づけのあとは、古い到着を動かさない
+        c.moveTimer = setTimeout(function () {
+          if (my !== epoch) return;
+          c.outer.classList.remove("moving");
+          if (onEnd) onEnd(c);
+        }, ms);
+      }
+      // いまの（動いている途中の）左の位置
+      function curX(c) {
+        var t = window.getComputedStyle(c.outer).transform;
+        if (!t || t === "none") return c.x;
+        var m = t.match(/^matrix\(([^)]+)\)/);
+        if (m) return parseFloat(m[1].split(",")[4]);
+        var m3 = t.match(/^matrix3d\(([^)]+)\)/);
+        return m3 ? parseFloat(m3[1].split(",")[12]) : c.x;
+      }
+
+      // 現場のくるまを1台作る（まだ走り出さない。画面の左の外で待つ）
+      function makeSiteCar(id, k) {
+        var c = makeBox(id);
+        carCount++;
+        c.outer.className = "cbox sc";
+        c.outer.setAttribute("data-cid", String(carCount));
+        c.outer.style.setProperty("--d", (-Math.random() * 3).toFixed(2) + "s");
+        c.cid = carCount;
+        c.k = k;               // 何台目か（定位置は、画面の形ごとに layout が決める）
+        c.started = false;     // 走り出したか
+        c.ready = false;       // 定位置に着いて、仕事をしたか
+        c.leaving = false;     // 走りさり中か
+        c.gone = false;
+        c.x = 0;
+        c.moveTimer = null;
+        siteLayer.appendChild(c.outer);
+        sizeSiteCar(c);
+        jumpTo(c, -FRAME_W * L.ws - 20);
+        return c;
+      }
+      function sizeSiteCar(c) {
+        var s = L.slots[c.k];
+        setScale(c, L.ws);
+        c.outer.style.top = (s.tire - TIRE_Y * L.ws) + "px";
+        c.outer.style.zIndex = String(s.z);
+      }
+      function findSiteCar(el) {
+        var cid = parseInt(el.getAttribute("data-cid"), 10);
+        for (var i = 0; i < siteCars.length; i++) if (siteCars[i].cid === cid) return siteCars[i];
+        return null;
+      }
+
+      // =====================================================
+      // 正解のくるま：走ってくる → 仕事 → 建物がすすむ → 次へ
+      // =====================================================
+      function onCorrect(b) {
+        setScene("working");
+        C.clearGlow(b.frame);
+        C.stopNudge(hopEls());
+        C.celebrate();                  // 「ピポピン♪」と小さな紙ふぶき
+        for (var i = 0; i < choices.length; i++) {
+          choices[i].outer.classList.add("out");
+          if (choices[i] !== b) choices[i].outer.classList.add("slow");
+        }
+        var c = makeSiteCar(b.id, siteCars.length);
+        siteCars.push(c);
+        later(function () { startArrival(c); }, ARRIVE_DELAY);
+        later(clearChoices, 800);
+      }
+
+      function startArrival(c) {
+        c.started = true;
+        var s = L.slots[c.k];
+        var startX = -FRAME_W * L.ws - 20;
+        var ms = clamp(850, (s.left - startX) / L.speed * 1000, 1700);
+        K.sound.playDrive(Math.min(0.8, ms / 1000));
+        // 着いたら arrived。画面の回転で走り直しても、いちばん新しい走りだけが着く（古い予約は残らない）
+        driveTo(c, s.left, ms, "cubic-bezier(0.25, 0.6, 0.35, 1)", arrived);
+      }
+
+      // 定位置に着いた：仕事の動きと音を1回。少しして建物がすすむ
+      function arrived(c) {
+        if (c.ready || c.gone) return;
+        c.ready = true;
+        c.outer.classList.add("idle");
+        c.car.work();
+        c.car.sound();
+        var def = K.cars.get(c.id);
+        var wt = (def && def.workTime) || 700;
+        later(function () { setStage(siteCars.length); }, 300);
+        later(afterWork, wt + WORK_PAD);
+      }
+
+      function afterWork() {
+        if (siteCars.length >= 5) {
+          completeLot();
+        } else {
+          jobNo = (jobNo + 1) % JOBS.length;
+          beginQuestion();
+        }
+      }
+
+      // 5台そろった：建物ができあがり、お祝い。少し ながめてから走りさる
+      function completeLot() {
+        setScene("complete");
+        setMsg(MSG_DONE);
+        hideCard();
+        ponBuilding();
+        K.stage.confetti();
+        K.sound.playArrive();
+        // 動きを減らす設定のときは、自動のはねは出さない
+        var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!calm) {
+          siteCars.forEach(function (c, i) {
+            later(function () { if (!c.gone) c.hopper.hop(); }, i * 90);
+          });
+        }
+        later(startParade, COMPLETE_HOLD);
+      }
+
+      // 走りさり：右のくるまから、少しずつずらして右の外へ（音は先頭の1台ぶんだけ）
+      function startParade() {
+        setScene("parade");
+        var order = siteCars.slice().sort(function (a, b) { return L.slots[b.k].left - L.slots[a.k].left; });
+        K.sound.playDrive(0.8);
+        order.forEach(function (c, i) {
+          later(function () { exitCar(c); }, i * PARADE_STEP);
+        });
+      }
+      // 1台を、いまの場所から右の外へ（だんだん速く）。出きったら goneCar
+      function exitCar(c) {
+        if (c.gone) return;
+        c.leaving = true;
+        c.ready = false;
+        var from = curX(c);
+        var to = K.stage.exitX();
+        if (from >= to) {                 // すでに右の外：逆もどりせず、そのまま片づける
+          clearTimeout(c.moveTimer);
+          goneCar(c);
+          return;
+        }
+        var ms = clamp(300, 2 * (to - from) / L.exitSpeed * 1000, 3200);
+        driveTo(c, to, ms, "ease-in", goneCar);
+      }
+      function goneCar(c) {
+        c.gone = true;
+        if (c.outer.parentNode) c.outer.parentNode.removeChild(c.outer);
+        for (var i = 0; i < siteCars.length; i++) if (!siteCars[i].gone) return;
+        endParade();
+      }
+      // 5台とも出きった：建物をふわっと消して、次の建物の空き地へ
+      function endParade() {
+        bld.classList.add("fade");
+        later(function () {
+          teardownLot();
+          jobNo = (jobNo + 1) % JOBS.length;
+          renderLot(LOTS[Math.floor(jobNo / 5)]);
+          layout(true);
+          bld.classList.remove("fade");
+          later(beginQuestion, 500);
+        }, FADE_MS);
+      }
+
+      // 建物を切りかえる前の片づけ（予約・現場のくるま・下の3台・光を、1か所でまとめて消す）
+      function teardownLot() {
+        clearTimers();
+        removeSiteCars();
+        clearChoices();
+        hideCard();
+      }
+
+      // 現場のくるまを、すべて片づける
+      function removeSiteCars() {
+        for (var i = 0; i < siteCars.length; i++) {
+          clearTimeout(siteCars[i].moveTimer);
+          if (siteCars[i].outer.parentNode) siteCars[i].outer.parentNode.removeChild(siteCars[i].outer);
+        }
+        siteCars = [];
+      }
+
+      // =====================================================
+      // さわったとき
+      // =====================================================
+      function onWrong(b) {
+        var counted = C.wrong(b.wob);       // 首をかしげて「ぽよん」
+        if (!counted) return;               // ゆれている途中は、回数に数えない
+        wrongCount++;
+        if (wrongCount >= C.HINT_AFTER) {
+          var right = answerBox();
+          if (right) C.glow(right.frame, right.car.width);   // 正解が、ふわっと光り続ける
+        }
+      }
+
+      K.touch.onTap(function (e) {
+        // 出た直後（さわりを受けない間）は、指マークを消さない
+        if (!(scene === "choose" && Date.now() < acceptAt)) hideHintForever();
+        var box = e.target && e.target.closest ? e.target.closest(".cbox") : null;
+
+        if (box && box.classList.contains("sc")) {
+          // 現場のくるま：仕事の動き＋音。走っている・走りさり中は「プッ」と小さくはねる
+          var c = findSiteCar(box);
+          if (!c) return;
+          if (c.ready && !c.leaving && scene !== "parade") {
+            c.car.work();
+            c.car.sound();
+          } else {
+            K.sound.playHorn();
+            c.hopper.hop();
+          }
+          return;
+        }
+
+        if (scene !== "choose") {
+          // 走っている・できあがり・走りさり：「プッ」と小さく（走っているくるまは、はねる）
+          K.sound.playHorn();
+          if (scene === "working" && siteCars.length) {
+            var last = siteCars[siteCars.length - 1];
+            if (!last.ready) last.hopper.hop();
+          }
+          return;
+        }
+
+        if (box && box.classList.contains("choice")) {
+          if (Date.now() < acceptAt) return;      // 出た直後は、連打を受けない
+          var b = null;
+          for (var i = 0; i < choices.length; i++) if (choices[i].outer === box) b = choices[i];
+          if (!b) return;
+          C.stopNudge(hopEls());
+          if (b.id === answerId) onCorrect(b);
+          else onWrong(b);
+          return;
+        }
+
+        // くるま以外（空・地面）：3台が左から順に、小さくはねる（音なし。選んだことにも、まちがいにもならない）
+        C.nudge(hopEls());
+      });
+
+      // 一度さわったら、音の準備（iPhone・iPad 用）
+      document.addEventListener("pointerdown", function () { K.sound.prepare(); }, true);
+      // 長押しメニューを出さない
+      document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      // =====================================================
+      // 大きさと場所を決める（開いたとき・回転・アドレスバーの出し入れ・かくれて戻ったとき）
+      //   ・縦長（横 ÷ 縦 が 1.25 より小さい）：現場は 2列（奥に2台・手前に3台）。1台の枠の幅は画面の約30%
+      //   ・横長：現場は横1列に5台
+      //   ・下の3台は、台の上に横1列。左右のはしから余白をとる
+      //   ・くるま・建物・絵カードの場所は、ここでまとめて決める（片づけも兼ねる：
+      //     走っている途中のくるまは、新しい場所に置き直す）
+      // =====================================================
+      function layout(force) {
+        var W = window.innerWidth;
+        var H = window.innerHeight;
+        // 縦長なら現場は2列。この判定は1か所だけで行い、body の two-rows として CSS（上の文字の場所）にも伝える
+        var twoRows = (W / H) < 1.25;
+        body.classList.toggle("two-rows", twoRows);
+        var edge = Math.max(10, W * 0.025);
+
+        // 下の3台
+        var slotW = (W - 2 * edge) / 3;
+        var cs = slotW * CHOICE_SPREAD / FRAME_W;
+        var workH = twoRows ? clamp(H * 0.60, H - (FRAME_H * cs + 70), H * 0.70) : H * 0.60;
+        cs = Math.max(0.2, Math.min(cs, (H - workH - 22) / FRAME_H));
+        var areaTop = workH + 4;
+        var tireC = Math.min(areaTop + (H - areaTop) * 0.5 + TIRE_Y * cs * 0.5, H - 26);
+
+        // 現場の5台の定位置（k = 来た順。画面の左上からの px）
+        var ws, tire0, slots = [], baseY, i;
+        if (twoRows) {
+          ws = Math.min(W * 0.30 / FRAME_W, workH * 0.40 / (FRAME_H * 1.45));
+          var fw = FRAME_W * ws;
+          var carH = FRAME_H * ws;
+          var frontTire = workH - 8;
+          var backTire = frontTire - 0.42 * carH;
+          // 奥の列（右・左）→ 手前の列（右・まん中・左）の順。あとから来るくるまが、先にいるくるまを通りすぎない
+          var cxs = [W * 0.69, W * 0.31, W - fw / 2 - W * 0.01, W / 2, fw / 2 + W * 0.01];
+          for (i = 0; i < 5; i++) {
+            slots.push({ left: cxs[i] - fw / 2, tire: i < 2 ? backTire : frontTire, z: i < 2 ? 1 : 2 });
+          }
+          baseY = backTire - 0.55 * carH + 0.06 * carH;
+        } else {
+          var slot = (W - 2 * edge) / 5;
+          ws = Math.min(slot / FRAME_W, workH * 0.42 / FRAME_H);
+          var fw1 = FRAME_W * ws;
+          var carH1 = FRAME_H * ws;
+          tire0 = workH - 8;
+          for (i = 0; i < 5; i++) {
+            var col = 4 - i;                              // 右の場所から先に使う
+            var back = (col % 2 === 1);                   // 1つおきに、少し奥（少し上）へ
+            slots.push({ left: edge + slot * (col + 0.5) - fw1 / 2,
+                         tire: back ? tire0 - 0.07 * carH1 : tire0, z: back ? 1 : 2 });
+          }
+          baseY = tire0 - 0.5 * carH1;
+        }
+
+        // 上の文字・絵カード・建物
+        var msgBottom = msg.getBoundingClientRect().bottom;
+        var cardTop, cardH, cardW, cardLeft, bldTop;
+        if (twoRows) {
+          cardTop = msgBottom + 6;
+          var avail = baseY - cardTop - 8;
+          cardH = clamp(52, avail * 0.40, 150);
+          cardW = Math.min(cardH * 1.45, W * 0.6);
+          cardLeft = (W - cardW) / 2;
+          bldTop = cardTop + cardH + 8;
+        } else {
+          cardTop = 12;
+          // 絵カードの下は、いちばん左（5台目）のくるまの枠の上より上に収める
+          cardH = clamp(48, Math.min(baseY - 18, W * 0.2 / 1.45, tire0 - TIRE_Y * ws - cardTop - 6), 160);
+          cardW = cardH * 1.45;
+          cardLeft = edge;
+          bldTop = msgBottom + 6;
+        }
+        var bhAvail = Math.max(50, baseY - bldTop);
+        var bw = Math.min(bhAvail * 240 / 170, W * (twoRows ? 0.64 : 0.40));
+        var bh = bw * 170 / 240;
+        var bTop = baseY - bh;
+        var horizon = bTop + bh * 0.45;           // 空と地面の境目
+
+        L = { W: W, H: H, twoRows: twoRows, edge: edge, slotW: slotW, cs: cs, tireC: tireC,
+              ws: ws, slots: slots,
+              speed: clamp(240, W * 0.55, 560),           // 走ってくる速さ（px / 秒）
+              exitSpeed: clamp(300, W * 0.6, 700) };      // 走りさる速さの目安
+
+        // 背景
+        var hillsH = clamp(48, horizon * 0.5, 170);
+        sceneryEl.style.height = (horizon + 2) + "px";
+        hillsEl.style.height = hillsH + "px";
+        // 太陽と雲は、丘の見えはじめ（丘の高さの約3割下）より上に置く。高い画面では今までと同じ位置
+        var hillTop = horizon - hillsH * 0.7;
+        var sunSize = clamp(34, horizon * 0.4, 46);
+        sunEl.style.width = sunSize + "px";
+        sunEl.style.height = sunSize + "px";
+        sunEl.style.top = clamp(6, hillTop - sunSize - 8, 78) + "px";
+        var cloudTop = clamp(6, hillTop * 0.45, 84);
+        cloudsEl.style.top = cloudTop + "px";
+        cloudsEl.style.height = Math.max(40, horizon - cloudTop - hillsH * 0.5) + "px";
+        groundEl.style.top = horizon + "px";
+
+        // 建物・絵カード・台
+        bld.style.left = (W / 2 - bw / 2) + "px";
+        bld.style.top = bTop + "px";
+        bld.style.width = bw + "px";
+        bld.style.height = bh + "px";
+        card.style.left = cardLeft + "px";
+        card.style.top = cardTop + "px";
+        card.style.width = cardW + "px";
+        card.style.height = cardH + "px";
+        bench.style.left = (edge * 0.6) + "px";
+        bench.style.width = (W - edge * 1.2) + "px";
+        bench.style.top = (tireC - 5) + "px";
+
+        layoutChoices();
+        placeHint();
+
+        // 画面の形が変わっていなければ、現場のくるまは動かさない（同じ知らせが何回も来るため）
+        var key = [W, H].join("x");
+        if (key === layoutKey && !force) return;
+        layoutKey = key;
+        placeSiteCars();
+      }
+
+      // 下の3台を、台の上に並べる
+      function layoutChoices() {
+        if (!L) return;
+        for (var i = 0; i < choices.length; i++) {
+          var b = choices[i];
+          setScale(b, L.cs);
+          b.outer.style.left = (L.edge + L.slotW * (i + 0.5) - FRAME_W * L.cs / 2) + "px";
+          b.outer.style.top = (L.tireC - TIRE_Y * L.cs) + "px";
+        }
+      }
+
+      // 現場のくるまを、新しい大きさと場所に置き直す（走っている途中でも、こわれない）
+      function placeSiteCars() {
+        for (var i = 0; i < siteCars.length; i++) {
+          var c = siteCars[i];
+          if (c.gone) continue;
+          sizeSiteCar(c);
+          if (c.leaving) {
+            exitCar(c);                                   // 走りさり中：いまの場所から、新しい右の外へ
+          } else if (!c.started) {
+            jumpTo(c, -FRAME_W * L.ws - 20);              // まだ走り出していない：左の外で待つ
+          } else if (c.ready) {
+            jumpTo(c, L.slots[c.k].left);                 // 止まっている：新しい定位置へ
+            c.outer.classList.add("idle");
+          } else {
+            // 走ってくる途中：いまの場所から新しい定位置へ走り直す（止まったまま待たない）
+            var nowX = curX(c);
+            var goal = L.slots[c.k].left;
+            if (nowX >= goal - 2) {
+              jumpTo(c, goal);                            // もう着いている：すぐ着いたことにする
+              arrived(c);
+            } else {
+              var ms = clamp(250, (goal - nowX) / L.speed * 1000, 1700);
+              driveTo(c, goal, ms, "ease-out", arrived);
+            }
+          }
+        }
+      }
+
+      // 画面の大きさ・回転が変わったら、場所と大きさを計算し直す
+      K.touch.onViewportChange(function () { layout(false); });
+      // ほかのアプリやホーム画面から戻ったときも、置き直す
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) layout(true);
+      });
+      window.addEventListener("pageshow", function () { layout(true); });
+
+      // ===== 大人用のボタン =====
+      // 音を消す・出すを切りかえたら、ボタンの大きさが変わるので、指マークの場所を計算し直す
+      K.touch.setupMuteButton(muteBtn, function () {
+        placeHint();
+        setTimeout(placeHint, 250);
+      });
+      K.touch.setupHomeButton(homeBtn, HOME_URL);
+
+      // ===== 最初の準備：おうちの空き地から始める =====
+      renderLot(LOTS[0]);
+      layout(true);
+      beginQuestion();
+    })();
+  </script>
+
+</body>
+</html>
