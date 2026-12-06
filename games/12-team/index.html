@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホやタブレットでもちょうどいい大きさで表示するための設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>はたらくくるま おしごと だいしゅうごう！</title>
+
+  <!-- 全部のゲームで使う、共通の見た目（拡大を止める・大人用ボタン・指マーク・ぴょん・ぷるぷる） -->
+  <link rel="stylesheet" href="../../shared/kuruma-base.css">
+
+  <style>
+    /* =====================================================
+       「おしごと だいしゅうごう！」
+       ・上に「仕事の場所」が1つ出る。下の道を、7台のくるまが2車線でゆっくり行き来する
+       ・その場所で働くくるま（3台）をさわると、場所の前の「駐車の枠」に入る
+       ・枠が3つうまると、3台がいっせいに仕事をして、右へ走りさり、次の場所へ進む
+       ・「こうじげんば → にもつの そうこ → まちを まもる ところ」を、終わりなしにくり返す
+       ・場面（body の data-scene）：play（えらぶ）・park（くるまが枠へ入る途中）・work-all（いっせいに仕事）・leave（走りさり）
+       ・今の場所は body の data-place（site・cargo・guard）
+       ・道を走る動きは、CSS のアニメーションだけ（JavaScript は画面を書き換え続けない）
+       ・場所と大きさは、JavaScript の layout() が、画面の形に合わせて決める
+       ===================================================== */
+
+    body {
+      position: relative;
+      background: #bfeafc;           /* 空の色（絵が出るまでの、念のための色） */
+    }
+
+    /* ===== 背景：空・太陽・雲・丘（上）と、地面（下）。高さは layout() が決める ===== */
+    .scenery {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 50%;
+      overflow: hidden;
+      background: linear-gradient(#bfeafc 0%, #e8f8fd 100%);
+    }
+    .sun {
+      position: absolute;
+      left: 6%;
+      top: 78px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #fff4c0;
+      box-shadow: 0 0 0 8px rgba(255, 244, 192, 0.5);
+    }
+    /* 雲：2つぶんの横長の帯に同じ並びを2回置いて、とてもゆっくり左へ流す（CSS だけ。1周 160秒） */
+    .clouds {
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 200%;
+      height: 60px;
+      animation: kumo 160s linear infinite;
+    }
+    @keyframes kumo {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+    .cloud {
+      position: absolute;
+      display: block;
+      height: auto;
+      aspect-ratio: 120 / 56;
+    }
+    .cloud-l { width: clamp(80px, 12vw, 180px); }
+    .cloud-m { width: clamp(60px, 8vw, 130px); }
+    .hills {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 80px;
+      display: block;
+    }
+    .svg-defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+    /* 地面：場所ごとに色がかわる（ゆっくり）。ふちの線と、まばらな小さい点 */
+    .ground {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      bottom: 0;
+      box-sizing: border-box;
+      border-top: 3px solid rgba(120, 90, 50, 0.22);
+      background:
+        radial-gradient(circle, rgba(120, 90, 50, 0.16) 0 2px, transparent 3px) 0 0 / 97px 61px,
+        #f4dfb8;
+      transition: background-color 0.6s ease;
+    }
+    body[data-place="site"]  .ground { background-color: #f4dfb8; }
+    body[data-place="cargo"] .ground { background-color: #e8e2d4; }
+    body[data-place="guard"] .ground { background-color: #e4efe0; }
+
+    /* ===== 上のひらがな1行（場所と大きさは、11本目と同じ決まり）===== */
+    .message {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 30px;
+      padding: 0 160px;
+      font-size: clamp(16px, calc((100vw - 320px) / 14), 30px);
+      line-height: 1.3;
+      z-index: 3;
+    }
+    /* 幅がせまい画面。縦長（JavaScript が body に two-rows を付ける）はボタンの下の段、
+       横長は1行目に置いて、右のボタン（右から約150px）をよける */
+    @media (max-width: 559.98px) {
+      body.two-rows .message {
+        top: 92px;
+        padding: 0 8px;
+        font-size: clamp(18px, 5.6vw, 30px);
+      }
+      body:not(.two-rows) .message {
+        top: 14px;
+        padding: 0 156px 0 8px;
+        font-size: clamp(14px, calc((100vw - 170px) / 15), 22px);
+      }
+    }
+    /* 低い画面（スマホ横）：ボタンと同じ高さに、少し小さく */
+    @media (max-height: 420px) and (min-width: 560px) {
+      .message {
+        top: 14px;
+        font-size: clamp(15px, calc((100vw - 320px) / 14), 22px);
+      }
+    }
+
+    /* ===== 場所の絵（SVG は JavaScript が入れる）。ふわっと切りかわる ===== */
+    .bld {
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+    .bld.fade { opacity: 0; }
+    .bld svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    /* はたの、小さなゆれ（CSS だけ。根もとを軸に、ゆっくり） */
+    .flag {
+      transform-box: fill-box;
+      transform-origin: 0 50%;
+      animation: hata 3.2s ease-in-out infinite;
+    }
+    @keyframes hata {
+      0%, 100% { transform: skewY(0deg) scaleX(1); }
+      50%      { transform: skewY(6deg) scaleX(0.92); }
+    }
+
+    /* ===== 駐車の枠（3つ。白い太い線で囲んだ空き地。文字・数字なし）===== */
+    .slot {
+      position: absolute;
+      box-sizing: border-box;
+      z-index: 1;
+      border: 4px solid #ffffff;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.34);
+      pointer-events: none;
+    }
+    /* 枠の奥に、タイヤ止めのような、うすい横ぼう */
+    .slot::after {
+      content: "";
+      position: absolute;
+      left: 22%;
+      right: 22%;
+      bottom: 6px;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(120, 100, 70, 0.22);
+    }
+
+    /* ===== 下の道（2車線）===== */
+    .road {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      box-sizing: border-box;
+      z-index: 2;
+      background: #6b7080;
+      border-top: 6px solid #ffffff;
+      pointer-events: none;
+    }
+    .road-line {                       /* まん中の白い点線 */
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 4px;
+      z-index: 2;
+      background: repeating-linear-gradient(90deg, #ffffff 0 36px, transparent 36px 72px);
+      pointer-events: none;
+    }
+    .lanes {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+    .lanes.fade { opacity: 0; }
+    .lanes.fade .cbox { pointer-events: none; }   /* 消えているあいだは、さわりを受けない */
+
+    /* 車線：変数は JavaScript が決める
+         --x0 … 走り始めの左はし　--lp … 1周の長さ　--dur … 1周にかかる時間
+       くるまごとの --k（0〜1）は、1周のうちのどこから始めるか。負の遅れで、等間隔にずらして置く */
+    .lane {
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      --slow: 1;
+    }
+    .run {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      will-change: transform;
+      animation-fill-mode: backwards;   /* 走り出す前（待ちの時間）は、画面の外の出発点にいる */
+      animation-duration: calc(var(--dur, 20s) * var(--slow, 1));
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+      animation-delay: calc(var(--dur, 20s) * var(--slow, 1) * var(--k, 0) * -1);
+    }
+    .lane-l .run { animation-name: run-l; }     /* 奥の車線：右から左へ */
+    .lane-r .run { animation-name: run-r; }     /* 手前の車線：左から右へ */
+    @keyframes run-l {
+      from { transform: translateX(var(--x0)); }
+      to   { transform: translateX(calc(var(--x0) - var(--lp))); }
+    }
+    @keyframes run-r {
+      from { transform: translateX(var(--x0)); }
+      to   { transform: translateX(calc(var(--x0) + var(--lp))); }
+    }
+    .face {                             /* 向き用。奥の車線は左右反転して左向きにする */
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+    }
+    .lane-l .face { transform: scaleX(-1); }
+
+    /* ===== くるまの箱 =====
+       .cbox（さわりを受ける）> .kuruma-hop（ぴょん）> .kuruma-wobble（首かしげ・ゆれ）> .frame（図鑑の枠 310×220）> 図鑑の絵 */
+    .cbox {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: auto;
+    }
+    /* さわれる場所を、くるまの枠より少し外まで広げる（透明） */
+    .cbox::before {
+      content: "";
+      position: absolute;
+      left: -10px;
+      right: -10px;
+      top: -6px;
+      bottom: -6px;
+    }
+    .cbox .kuruma-hop,
+    .cbox .kuruma-wobble {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+    }
+    .cbox .frame {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 310px;
+      height: 220px;
+      transform-origin: 0 0;
+    }
+
+    /* ===== 枠へ入るくるま・枠の中のくるま =====
+       .xw（走りさり用の箱。Kuruma.stage.mover が左右に動かす）> .fly（枠への移動用。translate で動く）
+         > .flip（向きをそろえる：左向き → 右向き）> .cbox */
+    .fx {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .xw {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+    }
+    .fly {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+    }
+    .fly.go {
+      transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
+    }
+    .flip {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+    }
+    .fly.go .flip {
+      transition: transform 0.45s ease-in-out;
+    }
+    /* 枠の中のくるまの足もとの影（やわらかい灰色の楕円） */
+    .flip::after {
+      content: "";
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      bottom: 0;
+      height: 7%;
+      border-radius: 50%;
+      background: rgba(60, 60, 70, 0.16);
+      z-index: -1;
+    }
+
+    /* 指マーク：道のまん中あたりを指す */
+    .finger-hint { z-index: 3; }
+
+    /* 動きを減らす設定：
+       ・道の走りは止めず、約半分の速さにする（止めると、画面の外のくるまが出てこないため）
+       ・タイヤの回転・雲・はた・枠の待機ゆれは止める（ゆれは共通の部品が止める）
+       ・光は共通の部品が transition なしで、光った形だけを出す */
+    @media (prefers-reduced-motion: reduce) {
+      .lane { --slow: 2; }
+      .clouds { animation: none; }
+      .flag { animation: none; }
+      .fly.go, .fly.go .flip, .bld, .lanes, .ground { transition: none; }
+      body .moving .kuruma-car .spin,
+      body .moving .kuruma-car .spin-fast,
+      body .moving .kuruma-car .tread { animation: none; }
+    }
+  </style>
+</head>
+<body data-scene="play" data-place="site" data-parked="0">
+
+  <!-- 雲の形（ここに1回だけ書いて、<use> で何回も使う）。この SVG 自体は見えない -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="bgCloud">
+        <path fill="#e6f0f8"
+              d="M 14 52 Q 2 52 4 42 Q 6 32 18 34 Q 20 18 38 20 Q 46 8 62 12 Q 76 6 84 20 Q 100 16 104 30 Q 118 32 116 44 Q 114 54 102 54 Z"/>
+        <path fill="#ffffff"
+              d="M 14 47 Q 2 47 4 37 Q 6 27 18 29 Q 20 13 38 15 Q 46 3 62 7 Q 76 1 84 15 Q 100 11 104 25 Q 118 27 116 39 Q 114 48 102 48 Z"/>
+      </g>
+    </defs>
+  </svg>
+
+  <!-- ===== 背景（空・太陽・雲・丘・地面）===== -->
+  <div class="scenery" id="scenery" aria-hidden="true">
+    <div class="sun" id="sun"></div>
+    <div class="clouds" id="clouds">
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 12%; top: 6%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-m" viewBox="0 0 120 56" style="left: 30%; top: 40%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 44%; top: 0%;"><use href="#bgCloud"/></svg>
+
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 62%; top: 6%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-m" viewBox="0 0 120 56" style="left: 80%; top: 40%;"><use href="#bgCloud"/></svg>
+      <svg class="cloud cloud-l" viewBox="0 0 120 56" style="left: 94%; top: 0%;"><use href="#bgCloud"/></svg>
+    </div>
+    <!-- 遠くのやわらかい丘（ふちなし、低め） -->
+    <svg class="hills" id="hills" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice">
+      <path fill="#d5f0c8"
+            d="M 0 150 C 150 96 300 90 440 126 C 560 158 660 136 780 106 C 900 76 1040 84 1200 128 L 1200 300 L 0 300 Z"/>
+      <path fill="#bfe3bd"
+            d="M 0 214 C 140 178 280 174 420 196 C 560 218 700 206 820 184 C 960 160 1080 172 1200 192 L 1200 300 L 0 300 Z"/>
+    </svg>
+  </div>
+  <div class="ground" id="ground" aria-hidden="true"></div>
+
+  <!-- 場所の絵（絵は JavaScript が入れる。文字なし） -->
+  <div class="bld" id="bld" aria-hidden="true"></div>
+
+  <!-- 駐車の枠（3つ） -->
+  <div class="slot" id="slot0" aria-hidden="true"></div>
+  <div class="slot" id="slot1" aria-hidden="true"></div>
+  <div class="slot" id="slot2" aria-hidden="true"></div>
+
+  <!-- 下の道：道のもと・まん中の点線・2車線（くるまは JavaScript が入れる） -->
+  <div class="road" id="road" aria-hidden="true"></div>
+  <div class="road-line" id="roadLine" aria-hidden="true"></div>
+  <div class="lanes" id="lanes">
+    <div class="lane lane-l moving" id="laneL"></div>
+    <div class="lane lane-r moving" id="laneR"></div>
+  </div>
+
+  <!-- 枠へ入るくるま・枠の中のくるま -->
+  <div class="fx" id="fx"></div>
+
+  <!-- 上のひらがな1行 -->
+  <p class="kuruma-message message" id="msg">ここで はたらく くるまは どれかな？</p>
+
+  <!-- 大人用のボタン（どちらも2秒長押し）。トップ画面へ戻る・音を消す -->
+  <button class="adult-btn home-btn" id="homeBtn" type="button" aria-label="もどる（2びょう ながおし）">
+    <!-- おうちの形（三角の屋根、四角いかべ、まん中に戸） -->
+    <svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="#5a3d1e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M 6 11.5 L 6 23 L 20 23 L 20 11.5" fill="#fff3c4"/>
+        <path d="M 2.5 13 L 13 3.5 L 23.5 13"/>
+        <path d="M 10.5 23 L 10.5 17 L 15.5 17 L 15.5 23"/>
+      </g>
+    </svg>
+  </button>
+  <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
+
+  <!-- 全部のゲームで使う、共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 順番と動き → えらぶ部品 の順に読み込む） -->
+  <script src="../../shared/kuruma-sound.js"></script>
+  <script src="../../shared/kuruma-bgm.js"></script>
+  <script src="../../shared/kuruma-touch.js"></script>
+  <script src="../../shared/kuruma-cars.js"></script>
+  <script src="../../shared/kuruma-stage.js"></script>
+  <script src="../../shared/kuruma-choice.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var K = window.Kuruma;
+      var C = K.choice;
+
+      // =====================================================
+      // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは px）
+      // =====================================================
+      var HOME_URL = "../../index.html";   // トップ画面
+      var FRAME_W = 310;          // 図鑑の絵の枠の横
+      var FRAME_H = 220;          // 図鑑の絵の枠の縦
+      var TIRE_Y = 215;           // 枠の中の、タイヤの下のはしの高さ
+      var CROSS_SEC = 9;          // 画面の端から端を横切る時間の目安（秒）
+      var GAP_RATIO = 1.7;        // 同じ車線のくるまの間隔（くるま1台の枠 × 1.7 ＝ すき間は約0.7台ぶん）
+      var FLY_MS = 450;           // 枠へスッと入る時間（CSS の 0.45秒と同じ）
+      var LOCK_AFTER = 300;       // 場所が切りかわってから、さわりを受けるまで
+      var SETTLE_MS = 900;        // 3台目が落ち着いて、お祝いを始めるまで
+      var WORK_FIRST = 500;       // お祝いから、1回目の仕事までの間
+      var WORK_ROUND = 800;       // 1回目と2回目の仕事の間
+      var WORK_STEP = 250;        // 枠のとなりのくるまが仕事を始めるまでの間
+      var WORK_END = 850;         // 最後の仕事が終わるまでのよゆう
+      var LEAVE_STEP = 200;       // 走りさりで、となりのくるまが走り出すまでの間
+      var SWITCH_FADE = 600;      // 場所の切りかえ（ふわっと消える）にかける時間
+      var MSG_ASK = "ここで はたらく くるまは どれかな？";
+      var MSG_DONE = "みんな あつまったよ！";
+      var MSG_LEAVE = "いってらっしゃい！";
+
+      // くるまの仲間分け（企画書の表と同じ。id は図鑑のもの）
+      var CONSTR = ["shovel", "bulldozer", "mixer", "crane", "roller", "grader", "loader", "backhoe", "paver"];
+      var SERVICE = ["fire", "ambulance", "police", "shirobai"];
+      var CARGO = ["forklift", "wingtruck", "mail"];
+      var CITY = ["bus", "doubledecker", "kinderbus", "taxi", "sports", "kitchencar"];   // のりもの・おみせ
+
+      // 3つの場所。decoys は「道を走るだけのくるま」を選んでよい台の一覧
+      //   こうじげんば：forklift・wingtruck は出さない（mail は出してよい）
+      //   にもつの そうこ：crane・loader は出さない
+      //   まちを まもる ところ：その場面で外した1台は、一覧に入れず、道にも出さない
+      var PLACES = [
+        { key: "site",  decoys: SERVICE.concat(["mail"], CITY) },
+        { key: "cargo", decoys: CONSTR.filter(function (id) { return id !== "crane" && id !== "loader"; }).concat(SERVICE, CITY) },
+        { key: "guard", decoys: CONSTR.concat(CARGO, CITY) }
+      ];
+
+      // ページの部品
+      var body = document.body;
+      var sceneryEl = document.getElementById("scenery");
+      var cloudsEl = document.getElementById("clouds");
+      var sunEl = document.getElementById("sun");
+      var hillsEl = document.getElementById("hills");
+      var groundEl = document.getElementById("ground");
+      var bld = document.getElementById("bld");
+      var slotEls = [document.getElementById("slot0"), document.getElementById("slot1"), document.getElementById("slot2")];
+      var roadEl = document.getElementById("road");
+      var roadLineEl = document.getElementById("roadLine");
+      var lanesBox = document.getElementById("lanes");
+      var laneEls = [document.getElementById("laneL"), document.getElementById("laneR")];   // 0 = 奥（左向き）、1 = 手前（右向き）
+      var fxLayer = document.getElementById("fx");
+      var msg = document.getElementById("msg");
+      var homeBtn = document.getElementById("homeBtn");
+      var muteBtn = document.getElementById("muteBtn");
+
+      // =====================================================
+      // 場所の絵（SVG・文字なし。枠は 横240 × 縦170。地面にふれるのは y = 152 あたり）
+      //   線は こげ茶（#7a5230）
+      // =====================================================
+      var ST = ' stroke="#7a5230" stroke-width="2" stroke-linejoin="round"';
+      var STN = ' stroke="#7a5230" stroke-width="1.5" stroke-linejoin="round"';
+
+      // 三角コーン（x … まん中、y … 地面）
+      function cone(x, y) {
+        return '<g' + STN + '>' +
+          '<rect x="' + (x - 9) + '" y="' + (y - 3) + '" width="18" height="4" rx="1.5" fill="#d9573a"/>' +
+          '<path d="M' + (x - 7) + ' ' + (y - 3) + ' L' + (x - 2.5) + ' ' + (y - 27) + ' L' + (x + 2.5) + ' ' + (y - 27) + ' L' + (x + 7) + ' ' + (y - 3) + ' Z" fill="#ee6a4a"/>' +
+          '<path d="M' + (x - 5.2) + ' ' + (y - 13) + ' L' + (x + 5.2) + ' ' + (y - 13) + ' L' + (x + 5.9) + ' ' + (y - 9) + ' L' + (x - 5.9) + ' ' + (y - 9) + ' Z" fill="#ffffff" stroke="none"/>' +
+          '<path d="M' + (x - 3.4) + ' ' + (y - 22) + ' L' + (x + 3.4) + ' ' + (y - 22) + ' L' + (x + 4) + ' ' + (y - 18) + ' L' + (x - 4) + ' ' + (y - 18) + ' Z" fill="#ffffff" stroke="none"/>' +
+          '</g>';
+      }
+      // 段ボール箱（左上の x, y と 横・縦）
+      function box(x, y, w, h) {
+        return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#d9b07a"/>' +
+          '<path d="M' + x + ' ' + (y + 5) + ' H' + (x + w) + '" fill="none" stroke="#b98c5a"/>' +
+          '<rect x="' + (x + w / 2 - 2.5) + '" y="' + y + '" width="5" height="' + h + '" fill="#ecd9b0" stroke="none"/>';
+      }
+      // ハート（中心 x, y、大きさ r）
+      function heart(x, y, r) {
+        return '<path d="M0 6 C-14 -6 -6 -15 0 -6 C6 -15 14 -6 0 6 Z" transform="translate(' + x + ' ' + y + ') scale(' + (r / 8) + ')" fill="#e86a5a" stroke="none"/>';
+      }
+
+      // ----- こうじげんば：木の骨組みの家、れんが、土の山、コーン2つ、しましまの柵 -----
+      var stripes = "";
+      for (var si = 0; si < 5; si++) {
+        stripes += '<path d="M' + (201 + si * 8) + ' 140 L' + (205 + si * 8) + ' 127 L' + (209 + si * 8) + ' 127 L' + (205 + si * 8) + ' 140 Z" fill="#f7c33c" stroke="none"/>';
+      }
+      var ART_SITE =
+        '<ellipse cx="82" cy="153" rx="78" ry="7" fill="#7a5230" opacity="0.1"/>' +
+        '<ellipse cx="196" cy="153" rx="42" ry="6" fill="#7a5230" opacity="0.1"/>' +
+        // 家の骨組み
+        '<g' + ST + '>' +
+          '<rect x="16" y="144" width="132" height="8" rx="2" fill="#b8bcc4"/>' +
+          '<rect x="26" y="122" width="30" height="22" fill="#e0a090"/>' +
+          '<rect x="108" y="124" width="28" height="20" fill="#e0a090"/>' +
+          '<rect x="112" y="86" width="24" height="36" fill="#fff1dc"/>' +
+          '<rect x="76" y="92" width="26" height="52" fill="#8a5a34"/>' +
+        '</g>' +
+        '<path d="M26 133 H56 M26 127 H56 M41 122 V127 M41 133 V139 M108 134 H136 M108 129 H136 M122 124 V129" fill="none" stroke="#c7776a" stroke-width="1.5"/>' +
+        '<g' + ST + ' fill="#d99a55">' +
+          '<rect x="22" y="62" width="8" height="82"/><rect x="134" y="62" width="8" height="82"/>' +
+          '<rect x="68" y="62" width="6" height="82"/><rect x="104" y="62" width="6" height="82"/>' +
+          '<rect x="18" y="62" width="128" height="8" rx="2"/><rect x="18" y="92" width="128" height="7"/>' +
+        '</g>' +
+        '<path d="M30 92 L68 122 M134 92 L110 122 M30 70 L68 92 M134 70 L110 92" fill="none" stroke="#7a5230" stroke-width="8" stroke-linecap="round"/>' +
+        '<path d="M30 92 L68 122 M134 92 L110 122 M30 70 L68 92 M134 70 L110 92" fill="none" stroke="#d99a55" stroke-width="5" stroke-linecap="round"/>' +
+        '<path d="M10 68 L82 14 L154 68" fill="none" stroke="#7a5230" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M10 68 L82 14 L154 68" fill="none" stroke="#d99a55" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<g' + ST + ' fill="#d99a55"><rect x="79" y="22" width="6" height="42"/></g>' +
+        '<path d="M82 38 L52 64 M82 38 L112 64" fill="none" stroke="#7a5230" stroke-width="6" stroke-linecap="round"/>' +
+        '<path d="M82 38 L52 64 M82 38 L112 64" fill="none" stroke="#d99a55" stroke-width="3.2" stroke-linecap="round"/>' +
+        // 土の山
+        '<g' + ST + '>' +
+          '<path d="M150 151 Q164 98 188 93 Q212 98 226 151 Z" fill="#a8744a"/>' +
+        '</g>' +
+        '<path d="M170 122 Q178 106 190 102" fill="none" stroke="#c4966a" stroke-width="4" stroke-linecap="round"/>' +
+        // コーン2つ
+        cone(168, 152) + cone(190, 154) +
+        // しましまの柵
+        '<g' + ST + '>' +
+          '<rect x="204" y="139" width="4" height="13" fill="#c9ccd3"/><rect x="232" y="139" width="4" height="13" fill="#c9ccd3"/>' +
+          '<rect x="200" y="126" width="40" height="14" rx="2" fill="#ffffff"/>' +
+        '</g>' + stripes +
+        '<rect x="200" y="126" width="40" height="14" rx="2" fill="none" stroke="#7a5230" stroke-width="2"/>';
+
+      // ----- にもつの そうこ：大きな倉庫（あいた入り口）、段ボール、パレット、手紙のかご -----
+      var ART_CARGO =
+        '<ellipse cx="86" cy="153" rx="82" ry="7" fill="#7a5230" opacity="0.1"/>' +
+        '<ellipse cx="206" cy="153" rx="34" ry="6" fill="#7a5230" opacity="0.1"/>' +
+        '<g' + ST + '>' +
+          '<rect x="10" y="58" width="150" height="90" fill="#fff1dc"/>' +
+          '<path d="M2 58 L16 30 L154 30 L168 58 Z" fill="#7fb6d8"/>' +
+          '<rect x="2" y="55" width="166" height="7" rx="2" fill="#6aa0c4"/>' +
+          '<rect x="46" y="82" width="78" height="66" fill="#8a6a4a"/>' +
+        '</g>' +
+        // 倉庫の中：棚と段ボール
+        '<path d="M46 106 H124 M46 128 H124" fill="none" stroke="#6e5238" stroke-width="3"/>' +
+        '<g' + STN + '>' + box(52, 90, 22, 16) + box(80, 92, 18, 14) + box(54, 111, 20, 17) + box(100, 113, 20, 15) + box(76, 132, 26, 16) + '</g>' +
+        // まきあげたシャッター
+        '<g' + ST + '><rect x="42" y="72" width="86" height="11" rx="3" fill="#b8c4d0"/></g>' +
+        '<path d="M48 77.5 H122" fill="none" stroke="#9fb0c0" stroke-width="2"/>' +
+        // 小さな窓
+        '<g' + ST + '><rect x="18" y="70" width="18" height="16" fill="#bfe3f6"/><rect x="134" y="70" width="18" height="16" fill="#bfe3f6"/></g>' +
+        '<path d="M27 70 V86 M18 78 H36 M143 70 V86 M134 78 H152" fill="none" stroke="#7a5230" stroke-width="1.5"/>' +
+        '<rect x="6" y="146" width="158" height="6" rx="2" fill="#c9c4b6" stroke="#7a5230" stroke-width="1.5"/>' +
+        // パレットと段ボールの山
+        '<g' + STN + '>' +
+          '<rect x="170" y="133" width="42" height="5" fill="#d9a96a"/>' +
+          '<rect x="172" y="138" width="8" height="7" fill="#b9854f"/><rect x="187" y="138" width="8" height="7" fill="#b9854f"/><rect x="202" y="138" width="8" height="7" fill="#b9854f"/>' +
+          '<rect x="170" y="145" width="42" height="5" fill="#c99a62"/>' +
+          box(172, 113, 20, 20) + box(193, 115, 18, 18) + box(180, 95, 20, 18) +
+        '</g>' +
+        // 手紙のかご
+        '<g' + STN + '>' +
+          '<rect x="218" y="116" width="15" height="12" fill="#ffffff" transform="rotate(-8 225 122)"/>' +
+          '<rect x="224" y="112" width="14" height="11" fill="#fff6e4" transform="rotate(10 231 117)"/>' +
+          '<path d="M215 124 L238 124 L234 150 L219 150 Z" fill="#c99a62"/>' +
+        '</g>' +
+        '<path d="M217 133 H236 M218 141 H235 M226 124 V150" fill="none" stroke="#a8743c" stroke-width="1.5"/>' +
+        '<path d="M219 116 L225 121 L231 116" fill="none" stroke="#c9b084" stroke-width="1.5"/>';
+
+      // ----- まちを まもる ところ：屋根の色ちがいの3つの建物（文字・印なし。白地に赤い十字は描かない）-----
+      var ART_GUARD =
+        '<ellipse cx="120" cy="153" rx="116" ry="7" fill="#7a5230" opacity="0.1"/>' +
+        // 左：赤い屋根（大きな入り口）
+        '<g' + ST + '>' +
+          '<rect x="6" y="68" width="70" height="80" fill="#fff1dc"/>' +
+          '<rect x="2" y="56" width="78" height="15" rx="3" fill="#e86a5a"/>' +
+          '<path d="M18 148 V108 Q18 94 41 94 Q64 94 64 108 V148 Z" fill="#f6c9c0"/>' +
+          '<rect x="30" y="46" width="22" height="10" rx="3" fill="#f7c33c"/>' +
+        '</g>' +
+        '<path d="M18 112 H64 M18 124 H64 M18 136 H64" fill="none" stroke="#e86a5a" stroke-width="3"/>' +
+        // まん中：青い屋根（まるい窓）
+        '<g' + ST + '>' +
+          '<rect x="86" y="68" width="70" height="80" fill="#fff1dc"/>' +
+          '<rect x="82" y="56" width="78" height="15" rx="3" fill="#6aa5d8"/>' +
+          '<rect x="108" y="108" width="26" height="40" rx="2" fill="#8fb7d8"/>' +
+          '<circle cx="121" cy="86" r="10" fill="#bfe3f6"/>' +
+          '<rect x="93" y="98" width="14" height="14" fill="#bfe3f6"/><rect x="135" y="98" width="14" height="14" fill="#bfe3f6"/>' +
+        '</g>' +
+        '<path d="M121 76 V96 M111 86 H131" fill="none" stroke="#7a5230" stroke-width="1.5"/>' +
+        '<path d="M121 40 V56" stroke="#7a5230" stroke-width="2" fill="none"/>' +
+        '<g class="flag"><path d="M121 40 L141 45 L121 51 Z" fill="#6aa5d8" stroke="#7a5230" stroke-width="1.5" stroke-linejoin="round"/></g>' +
+        // 右：白い屋根（赤い線とハートのかざり）
+        '<g' + ST + '>' +
+          '<rect x="166" y="68" width="70" height="80" fill="#fff1dc"/>' +
+          '<rect x="162" y="56" width="78" height="15" rx="3" fill="#f4f4f4"/>' +
+          '<rect x="186" y="108" width="30" height="40" rx="2" fill="#d6ecf6"/>' +
+          '<rect x="173" y="100" width="12" height="12" fill="#bfe3f6"/><rect x="217" y="100" width="12" height="12" fill="#bfe3f6"/>' +
+        '</g>' +
+        '<rect x="166" y="78" width="70" height="5" fill="#e86a5a"/>' +
+        heart(201, 94, 9) +
+        '<path d="M201 108 V148" stroke="#7a5230" stroke-width="1.5" fill="none"/>';
+
+      var PLACE_ART = { site: ART_SITE, cargo: ART_CARGO, guard: ART_GUARD };
+
+      // =====================================================
+      // 状態
+      // =====================================================
+      var placeNo = 0;            // いまの場所（0〜2）。3つをくり返す
+      var scene = "play";         // play・park・work-all・leave
+      var roadCars = [];          // 道を走っているくるま（まだ枠に入っていないもの）
+      var parked = [];            // 枠へ入った（入る途中の）くるま（左の枠から順）
+      var flights = 0;            // 枠へ入る途中のくるまの数
+      var wrongCount = 0;         // いまの場面で、ちがうくるまをさわった回数
+      var locked = true;          // true のあいだ、道のくるまのさわりを受けない
+      var acceptAt = 0;           // この時刻までは、道のくるまのさわりを受けない
+      var timers = [];            // 予約したタイマー（片づけで、まとめて止める）
+      var epoch = 0;              // 片づけるたびに増える。古い予約が動かないようにする
+      var lastDecoyKey = [];      // 場所ごとの、前回の「まちがい4台」の組
+      var lastGuardOut = "";      // まちを まもる ところで、前回外した1台
+      var siteBag = C.bag(CONSTR, Math.random);   // こうじげんばの正解（9台を3台ずつ）
+      var firstScene = true;      // 最初の1場面目だけ、指マークを出す
+      var hintActive = false;     // 指マークが出ているか
+      var L = null;               // 画面の大きさ・場所（layout で決める）
+      var curSet = null;          // いまの場所の「正解3台・まちがい4台」
+
+      var hint = K.touch.createHint();
+      document.body.appendChild(hint);
+
+      function div(cls) {
+        var d = document.createElement("div");
+        if (cls) d.className = cls;
+        return d;
+      }
+      function clamp(lo, v, hi) { return Math.max(lo, Math.min(hi, v)); }
+      function reduced() {
+        return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      }
+      function shuffle(list) {
+        var a = list.slice();
+        for (var i = a.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+
+      // ===== 予約（タイマー）=====
+      // 予約はここを通す。片づけ（clearTimers）で、まとめて止められる
+      function later(fn, ms) {
+        var my = epoch;
+        var id = setTimeout(function () {
+          var i = timers.indexOf(id);
+          if (i >= 0) timers.splice(i, 1);
+          if (my !== epoch) return;
+          fn();
+        }, ms);
+        timers.push(id);
+        return id;
+      }
+      function clearTimers() {
+        for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+        timers = [];
+        epoch++;
+      }
+
+      // ===== 今の場面を、<body> に書く（テストの台本が場面を待てるように）=====
+      function setScene(s) {
+        scene = s;
+        body.setAttribute("data-scene", s);
+      }
+      // くるまが枠へ入る途中なら park、そうでなければ play（いっせいの仕事・走りさりのあいだは変えない）
+      function refreshScene() {
+        if (scene === "play" || scene === "park") setScene(flights > 0 ? "park" : "play");
+      }
+
+      // ===== 上の文字（1行。長いときは、1行に入る大きさに小さくする）=====
+      function fitMsg() {
+        msg.style.fontSize = "";
+        var cs = window.getComputedStyle(msg);
+        var avail = msg.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+        var range = document.createRange();
+        range.selectNodeContents(msg);
+        var w = range.getBoundingClientRect().width;
+        if (avail > 0 && w > avail) {
+          msg.style.fontSize = Math.max(11, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
+        }
+      }
+      function setMsg(text) {
+        msg.textContent = text;
+        fitMsg();
+      }
+
+      // =====================================================
+      // くるまの箱（道のくるまも、枠のくるまも、同じ作り）
+      // =====================================================
+      function makeBox(id) {
+        var car = K.cars.create(id);
+        var outer = div("cbox");
+        var hopBox = div("kuruma-hop");
+        var wob = div("kuruma-wobble");
+        var frame = div("frame");
+        car.el.style.left = ((FRAME_W - car.width) / 2) + "px";   // 枠の横のまん中
+        frame.appendChild(car.el);
+        wob.appendChild(frame);
+        hopBox.appendChild(wob);
+        outer.appendChild(hopBox);
+        return { id: id, car: car, outer: outer, hopBox: hopBox, wob: wob, frame: frame,
+                 hopper: K.stage.hopper(hopBox) };
+      }
+      function setScale(b, s) {
+        b.frame.style.transform = "scale(" + s + ")";
+      }
+
+      // 画面に全部入っているくるまの目印（class "on"）。画面の画像を撮る台本が、見えているくるまをさわるための印で、
+      // 遊びには使わない。目印を付け外すのは、くるまが画面のはしを出入りするときだけ
+      var io = null;
+      if (window.IntersectionObserver) {
+        io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) {
+            en.target.classList.toggle("on", en.intersectionRatio >= 0.55);
+          });
+        }, { threshold: [0, 0.55, 1] });
+      }
+
+      // =====================================================
+      // 場所を作る（絵・地面の色・道の7台）
+      // =====================================================
+      // その場所の「正解3台」と「まちがい4台」を決める
+      function makeSet(p) {
+        var workers, pool = PLACES[p].decoys;
+        if (p === 0) {
+          workers = [siteBag.next(), siteBag.next(), siteBag.next()];
+        } else if (p === 1) {
+          workers = CARGO.slice();
+        } else {
+          // 4台から1台を外す（fire は外さない。同じ台を2回続けて外さない）
+          var outs = ["ambulance", "police", "shirobai"].filter(function (id) { return id !== lastGuardOut; });
+          lastGuardOut = outs[Math.floor(Math.random() * outs.length)];
+          workers = SERVICE.filter(function (id) { return id !== lastGuardOut; });
+        }
+        // まちがい4台：のりもの・おみせだけにせず、ほかの場所の仲間を1台以上まぜる。前の場面と全部同じ組にしない
+        var decoys = null, key = "";
+        for (var t = 0; t < 60; t++) {
+          var d = shuffle(pool).slice(0, 4);
+          var mixed = d.some(function (id) { return CITY.indexOf(id) < 0; });
+          var k = d.slice().sort().join("|");
+          decoys = d;
+          key = k;
+          if (mixed && k !== lastDecoyKey[p]) break;
+        }
+        lastDecoyKey[p] = key;
+        return { workers: workers, decoys: decoys };
+      }
+
+      // 道の7台を作る。上の車線3台＋下4台、または上4台＋下3台。正解3台は上下にばらけさせる
+      function buildRoad(set) {
+        laneEls[0].innerHTML = "";
+        laneEls[1].innerHTML = "";
+        roadCars = [];
+        var topN = Math.random() < 0.5 ? 3 : 4;
+        var w = shuffle(set.workers);
+        var lanes = [[w[0]], [w[1]]];
+        lanes[Math.random() < 0.5 ? 0 : 1].push(w[2]);
+        var d = shuffle(set.decoys);
+        var want = [topN, 7 - topN];
+        var di = 0;
+        for (var li = 0; li < 2; li++) {
+          while (lanes[li].length < want[li] && di < d.length) lanes[li].push(d[di++]);
+        }
+        while (di < d.length) lanes[lanes[0].length <= lanes[1].length ? 0 : 1].push(d[di++]);
+        for (li = 0; li < 2; li++) {
+          var ids = shuffle(lanes[li]);
+          laneEls[li]._n = ids.length;
+          laneEls[li]._free = 0;
+          for (var i = 0; i < ids.length; i++) {
+            var c = putRoadCar(ids[i], li, set.workers.indexOf(ids[i]) >= 0);
+            c.run.style.setProperty("--k", ((i + li * 0.5) / ids.length).toFixed(3));
+          }
+        }
+      }
+
+      // 道のくるまを1台、車線に置く（--k や遅れは、呼んだほうが決める）
+      function putRoadCar(id, li, correct) {
+        var c = makeBox(id);
+        c.correct = correct;
+        c.lane = li;
+        c.taken = false;
+        c.outer.setAttribute("data-kind", "road");
+        c.outer.setAttribute("data-correct", correct ? "true" : "false");
+        c.outer._car = c;
+        var run = div("run");
+        var face = div("face");
+        face.appendChild(c.outer);
+        run.appendChild(face);
+        laneEls[li].appendChild(run);
+        c.run = run;
+        roadCars.push(c);
+        if (io) io.observe(c.outer);
+        return c;
+      }
+
+      // 正解を1台取ったあと、使っていないまちがい用のくるまを、画面の外の出発点から1台足す（道の台数を7台に保つ）
+      function addReplacement(li) {
+        if (!curSet || !L) return;
+        var used = {};
+        roadCars.forEach(function (c) { used[c.id] = true; });
+        parked.forEach(function (f) { used[f.id] = true; });
+        curSet.workers.forEach(function (id) { used[id] = true; });
+        var cand = PLACES[placeNo].decoys.filter(function (id) { return !used[id]; });
+        if (!cand.length) return;
+        var el = laneEls[li];
+        var fw = FRAME_W * L.s;
+        var lp = el._lp, v = el._v;                          // 1周の長さ・実際の速さ（px / 秒）
+        // 同じ車線の今のくるまが、1周のどこにいるか（0〜lp。まだ走り出していない補充は、出発点より手前の負の位置）
+        var now = Date.now();
+        var us = [];
+        roadCars.forEach(function (o) {
+          if (o.lane === li) us.push(laneU(o, el, now));
+        });
+        var c = putRoadCar(cand[Math.floor(Math.random() * cand.length)], li, false);
+        setScale(c, L.s);
+        c.run.style.width = fw + "px";
+        c.run.style.height = (FRAME_H * L.s) + "px";
+        c.run.style.setProperty("--k", "0");
+        // 出発点（u = 0）に出る時刻 t（秒）を、0.05秒きざみで探す。
+        // 全部のくるまは同じ速さで走るので、時刻 t のとき、くるま j は u_j + v * t の位置にいる。
+        // 出発点から、どのくるまも「くるま 1.7 台ぶん（GAP_RATIO）」以上はなれる最初の t を選ぶ。
+        var minD = fw * GAP_RATIO;
+        var bestT = 0, bestScore = -1, found = false;
+        var maxT = lp / v;
+        for (var t = 0; t <= maxT + 0.001; t += 0.05) {
+          var worst = lp;
+          for (var j = 0; j < us.length; j++) {
+            var d = (((us[j] + v * t) % lp) + lp) % lp;
+            worst = Math.min(worst, d, lp - d);
+          }
+          if (worst >= minD) { bestT = t; found = true; break; }
+          if (worst > bestScore) { bestScore = worst; bestT = t; }
+        }
+        // 見つからないとき（車線がぎゅうぎゅうのとき）は、いちばんすき間が広い時刻を使う
+        c.startAt = now + bestT * 1000;
+        c.run.style.animationDelay = bestT.toFixed(2) + "s";
+      }
+
+      // 車線のくるま 1 台が、1周のどこにいるか（px。出発点が 0）。まだ走り出していなければ負の数
+      function laneU(c, el, now) {
+        var lp = el._lp;
+        if (c.startAt && now < c.startAt) return -el._v * (c.startAt - now) / 1000;
+        var left = c.run.getBoundingClientRect().left;
+        var u = c.lane === 0 ? el._x0 - left : left - el._x0;
+        return ((u % lp) + lp) % lp;
+      }
+
+      function removeRoadCar(c) {
+        if (io) io.unobserve(c.outer);
+        if (c.run.parentNode) c.run.parentNode.removeChild(c.run);
+        var i = roadCars.indexOf(c);
+        if (i >= 0) roadCars.splice(i, 1);
+      }
+
+      // 新しい場所を始める（前の場所の片づけも、ここでまとめて行う）
+      function buildScene() {
+        clearTimers();
+        for (var i = 0; i < parked.length; i++) {
+          if (parked[i].waiter) parked[i].waiter.stop();
+          if (parked[i].xw.parentNode) parked[i].xw.parentNode.removeChild(parked[i].xw);
+        }
+        parked = [];
+        body.setAttribute("data-parked", "0");
+        flights = 0;
+        wrongCount = 0;
+        for (i = 0; i < roadCars.length; i++) if (io) io.unobserve(roadCars[i].outer);
+        var place = PLACES[placeNo];
+        body.setAttribute("data-place", place.key);
+        bld.innerHTML = '<svg viewBox="0 0 240 170" focusable="false">' + PLACE_ART[place.key] + '</svg>';
+        curSet = makeSet(placeNo);
+        buildRoad(curSet);
+        setMsg(MSG_ASK);
+        layout();
+        acceptAt = Date.now() + LOCK_AFTER;
+        locked = false;
+        setScene("play");
+        if (firstScene) {
+          firstScene = false;
+          hintActive = true;
+          K.touch.showHint(hint);
+          placeHint();
+        }
+      }
+
+      // =====================================================
+      // 指マーク（1場面目だけ。道のまん中あたりを指す。さわったら消えて、もう出さない）
+      // =====================================================
+      function placeHint() {
+        if (!hintActive || !L) return;
+        var tipX = L.W / 2;
+        var tipY = L.roadTop + L.roadH * 0.5;
+        var fit = K.touch.hintFit(tipX, tipY, [msg, homeBtn, muteBtn].concat(slotEls));
+        hint.style.setProperty("--hs", fit.scale);
+        hint.style.left = (tipX - K.touch.HINT_TIP_X * fit.scale) + "px";
+        hint.style.top = (tipY - K.touch.HINT_HEIGHT * fit.scale + fit.drop) + "px";
+      }
+      function hideHintForever() {
+        if (!hintActive) return;
+        hintActive = false;
+        K.touch.hideHint(hint);
+      }
+
+      // =====================================================
+      // 枠の位置
+      // =====================================================
+      function slotPos(k) {
+        return { x: L.slotX[k], y: L.tireY - TIRE_Y * L.s };    // くるまの枠（310×220 を縮めた箱）の左上
+      }
+
+      // 枠へ入るくるま1台ぶんの箱を作る
+      function makeFly(id) {
+        var b = makeBox(id);
+        var xw = div("xw");
+        var fly = div("fly");
+        var flip = div("flip");
+        flip.appendChild(b.outer);
+        fly.appendChild(flip);
+        xw.appendChild(fly);
+        b.outer.setAttribute("data-kind", "slot");
+        b.outer._fly = b;
+        b.xw = xw;
+        b.fly = fly;
+        b.flip = flip;
+        b.waiter = K.stage.waiter(fly);
+        b.mover = K.stage.mover(xw);
+        b.landed = false;
+        setScale(b, L.s);
+        fly.style.width = (FRAME_W * L.s) + "px";
+        fly.style.height = (FRAME_H * L.s) + "px";
+        return b;
+      }
+
+      // =====================================================
+      // 正解のくるま：道から外れて、空いている枠（左から順）へ
+      // =====================================================
+      function takeCar(c) {
+        c.taken = true;
+        var r = c.outer.getBoundingClientRect();     // 今の、画面の上の位置
+        var mirrored = c.lane === 0;                 // 奥の車線は左向き（反転）
+        var k = parked.length;
+        removeRoadCar(c);
+        addReplacement(c.lane);                      // 道の台数を保つ（7台）
+        // 光は、ぜんぶ消す。まちがいの回数も、0に戻す
+        roadCars.forEach(function (o) { C.clearGlow(o.frame); });
+        wrongCount = 0;
+        K.sound.playCorrect();                        // 「ピポピン♪」（紙ふぶきは、3台そろったときだけ）
+
+        var f = makeFly(c.id);
+        parked.push(f);
+        body.setAttribute("data-parked", String(parked.length));   // 枠に入れた台数（画面の画像を撮る台本の目印。表示には使わない）
+        if (parked.length === 3) locked = true;       // 3台目を選んだ瞬間に、道のさわりをロック
+        fxLayer.appendChild(f.xw);
+        f.fly.style.transform = "translate(" + r.left + "px," + r.top + "px)";
+        f.flip.style.transform = mirrored ? "scaleX(-1)" : "scaleX(1)";
+        void f.fly.offsetWidth;                       // 出発の形を一度反映させる
+        var p = slotPos(k);
+        f.fly.classList.add("go", "moving");          // 動いているあいだだけ、タイヤが回る
+        f.fly.style.transform = "translate(" + p.x + "px," + p.y + "px)";
+        f.flip.style.transform = "scaleX(1)";         // 右向きにそろえる
+        flights++;
+        refreshScene();
+        later(function () { land(f); }, FLY_MS + 40);
+      }
+
+      // 枠に入った：仕事の動きと音を1回。3台そろったら、少し待ってお祝いへ
+      function land(f) {
+        f.landed = true;
+        flights--;
+        f.fly.classList.remove("go", "moving");
+        f.fly.style.transform = "translate(" + L.slotX[parked.indexOf(f)] + "px," + (L.tireY - TIRE_Y * L.s) + "px)";
+        f.waiter.later(500);                          // 待っているあいだの小さなゆれ（CSS）
+        f.car.work();
+        f.car.sound();
+        var all = parked.length === 3 && parked.every(function (x) { return x.landed; });
+        if (!all) refreshScene();                     // 3台そろうときは、場面を play に戻さない
+        if (all) {
+          locked = true;                              // 道のさわりをロック
+          later(startFinale, SETTLE_MS);
+        }
+      }
+
+      // =====================================================
+      // 3台そろった：お祝い → いっせいに仕事を2回ずつ → 道のくるまが応援 → 右へ走りさり
+      // =====================================================
+      function startFinale() {
+        setScene("work-all");
+        setMsg(MSG_DONE);
+        K.stage.confetti();                           // 紙ふぶき（1場面に1回。動きを減らす設定では出ない）
+        K.sound.playArrive();
+        // 道のくるまが、走りながら1台ずつ小さく「ぴょん」と応援する（音なし。動きを減らす設定では出さない）
+        if (!reduced()) {
+          roadCars.forEach(function (c, j) {
+            later(function () { c.hopper.hop(); }, 300 + j * 140);
+          });
+        }
+        // 枠の3台が、少しずつずらして、仕事の動きと音を2回ずつ
+        for (var round = 0; round < 2; round++) {
+          for (var i = 0; i < parked.length; i++) {
+            (function (f, at) {
+              later(function () { f.car.work(); f.car.sound(); }, at);
+            })(parked[i], WORK_FIRST + round * WORK_ROUND + i * WORK_STEP);
+          }
+        }
+        later(startLeave, WORK_FIRST + WORK_ROUND + 2 * WORK_STEP + WORK_END);
+      }
+
+      // 走りさり：右の枠のくるまから、少しずつずらして右の外へ（音は先頭の1台ぶんだけ）
+      function startLeave() {
+        setScene("leave");
+        setMsg(MSG_LEAVE);                                // 走りさるあいだは、場面に合うやさしい一言
+        // 音の長さは、先頭の1台（いちばん右）が走る時間にそろえる
+        var lead = parked[parked.length - 1];
+        var leadDist = K.stage.exitX() - L.slotX[parked.indexOf(lead)] + 2;
+        K.sound.playDrive(K.stage.timeFor(leadDist, L.W * 0.6) / 1000);
+        var lastEnd = 0;
+        for (var j = 0; j < parked.length; j++) {
+          (function (f, order) {
+            var dist = K.stage.exitX() - L.slotX[parked.indexOf(f)] + 2;
+            var ms = K.stage.timeFor(dist, L.W * 0.6);
+            lastEnd = Math.max(lastEnd, order * LEAVE_STEP + ms);
+            later(function () {
+              f.waiter.stop();
+              f.leaving = true;                       // 走り出した（回転したときの置き直し用）
+              // 待っているあいだに画面の大きさが変わったかもしれないので、走る前に計算し直す
+              var d2 = K.stage.exitX() - L.slotX[parked.indexOf(f)] + 2;
+              f.mover.moveTo(d2, K.stage.timeFor(d2, L.W * 0.6));
+            }, order * LEAVE_STEP);
+          })(parked[parked.length - 1 - j], j);
+        }
+        later(endScene, lastEnd + 150);
+      }
+
+      // 3台とも出きった：場所をふわっと消して、次の場所へ
+      function endScene() {
+        locked = true;
+        lanesBox.classList.add("fade");
+        bld.classList.add("fade");
+        later(function () {
+          placeNo = (placeNo + 1) % PLACES.length;
+          buildScene();
+          lanesBox.classList.remove("fade");
+          bld.classList.remove("fade");
+        }, SWITCH_FADE);
+      }
+
+      // =====================================================
+      // さわったとき
+      // =====================================================
+      function hopEls() {
+        // 画面の左にいるくるまから順に（左から順に、小さくはねる）
+        return roadCars.slice().sort(function (a, b) {
+          return a.outer.getBoundingClientRect().left - b.outer.getBoundingClientRect().left;
+        }).map(function (c) { return c.hopBox; });
+      }
+
+      function onRoadCar(c) {
+        if (c.taken) return;
+        if (locked || Date.now() < acceptAt) {
+          // ロック中（いっせいの仕事・走りさり・切りかえ直後）：小さく「プッ」とはねるだけ
+          K.sound.playHorn();
+          c.hopper.hop();
+          return;
+        }
+        C.stopNudge(hopEls());
+        if (c.correct) {
+          takeCar(c);
+          return;
+        }
+        // ちがう仕事のくるま：首をかしげて「ぽよん」。走り続ける。2回ちがったら、残りの正解がふわっと光る
+        var counted = C.wrong(c.wob);
+        if (!counted) return;                         // ゆれている途中の連打は、回数に数えない
+        wrongCount++;
+        if (wrongCount >= C.HINT_AFTER) {
+          roadCars.forEach(function (o) {
+            if (o.correct && !o.taken) C.glow(o.frame, o.car.width);   // 画面の外にいる台も光らせる
+          });
+        }
+      }
+
+      function onSlotCar(f) {
+        if (locked || scene === "work-all" || scene === "leave" || !f.landed) {
+          // 入る途中・いっせいの仕事・走りさり：「プッ」と小さく、はねるだけ
+          K.sound.playHorn();
+          f.hopper.hop();
+          return;
+        }
+        f.car.work();                                 // 枠のくるまをさわったら、仕事で答える
+        f.car.sound();
+      }
+
+      K.touch.onTap(function (e) {
+        // 場所が出た直後（さわりを受けない間）は、指マークを消さない
+        if (Date.now() >= acceptAt) hideHintForever();
+        var box = e.target && e.target.closest ? e.target.closest(".cbox") : null;
+        if (box && box._car) { onRoadCar(box._car); return; }
+        if (box && box._fly) { onSlotCar(box._fly); return; }
+
+        // くるま以外（空・地面・道）：ロック中は小さく「プッ」。ふだんは、道のくるまが左から順に、小さくはねる
+        if (locked || Date.now() < acceptAt || scene === "work-all" || scene === "leave") {
+          K.sound.playHorn();
+        } else {
+          C.nudge(hopEls());
+        }
+      });
+
+      // 一度さわったら、音の準備（iPhone・iPad 用）
+      document.addEventListener("pointerdown", function () { K.sound.prepare(); }, true);
+      // 長押しメニューを出さない
+      document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      // =====================================================
+      // 大きさと場所を決める（開いたとき・回転・アドレスバーの出し入れ・かくれて戻ったとき）
+      //   ・縦長（横 ÷ 縦 が 1.25 より小さい）：上に建物、その手前に枠3つ（横1列）、下に道。枠1つの幅は画面の約30%
+      //   ・横長：左に建物、右に枠3つ（横1列）、下に道。くるまの高さは車線に収まるよう小さくする
+      //   ・道のくるまと、枠のくるまは、同じ大きさ（L.s）
+      // =====================================================
+      function layout() {
+        var W = window.innerWidth;
+        var H = body.clientHeight || window.innerHeight;     // 道は body の下にそろえるので、body の高さを使う
+        var twoRows = (W / H) < 1.25;
+        body.classList.toggle("two-rows", twoRows);
+        fitMsg();
+        var edge = Math.max(10, W * 0.025);
+
+        // くるまの倍率 s・車線の高さ
+        var s, laneH;
+        if (twoRows) {
+          s = W * 0.30 / FRAME_W;
+          s = Math.max(s, 96 / 270);                          // くるまの幅が 96px を下回らないように
+          s = Math.min(s, W * 0.98 / (3 * FRAME_W));          // 枠3つが画面に入る
+          s = Math.min(s, (0.22 * H - 33) / TIRE_Y);          // 道が画面の高さの 44% を超えない
+          laneH = TIRE_Y * s + 26;
+        } else {
+          var sw = ((W * 0.62) - 2 * edge) / 3 / FRAME_W;     // 右の約6割に枠3つ
+          var sh = (0.48 * H - 28) / (2 * TIRE_Y);            // 道が画面の高さの約48%に収まる
+          s = Math.min(sw, sh);
+          laneH = TIRE_Y * s + 10;
+        }
+        s = clamp(0.2, s, 0.95);
+        var fw = FRAME_W * s;
+        var fh = FRAME_H * s;
+        var roadH = 2 * laneH + 14;
+        var roadTop = H - roadH;
+
+        // 駐車の枠（3つ）：道のすぐ上
+        var slotBottom = roadTop - (twoRows ? 14 : 10);
+        var tireY = slotBottom - 8;
+        var slotH = 190 * s + 16;
+        var slotTop = slotBottom - slotH;
+        var slotX = [];
+        var x0, region;
+        if (twoRows) {
+          region = W;
+          x0 = 0;
+        } else {
+          x0 = W * 0.38;
+          region = W - edge - x0;
+        }
+        var gap = Math.max(4, Math.min((region - 3 * fw) / (twoRows ? 4 : 2), fw * 0.15));
+        var total = 3 * fw + 2 * gap;
+        var startX = x0 + (region - total) / 2;
+        if (twoRows) { gap = (W - 3 * fw) / 4; startX = gap; }
+        for (var i = 0; i < 3; i++) slotX.push(startX + i * (fw + gap));
+
+        // 場所の絵：縦長は上の中央（枠の上）、横長は左（枠と同じ地面）
+        var msgBottom = msg.getBoundingClientRect().bottom;
+        var bTop = msgBottom + 6;
+        var bh, bw, bLeft;
+        if (twoRows) {
+          bh = Math.max(24, (slotTop - 8 - bTop) / 0.894);    // 上の文字の下に収まる高さまで小さくする
+          bw = Math.min(bh * 240 / 170, W * 0.92);
+          bh = bw * 170 / 240;
+          bLeft = (W - bw) / 2;
+        } else {
+          var base = tireY;                                   // 絵の地面を、枠のくるまの足もとにそろえる
+          bh = Math.max(60, (base - bTop) / 0.894);
+          bw = Math.min(bh * 240 / 170, W * 0.38 - edge);
+          bh = bw * 170 / 240;
+          bLeft = edge;
+        }
+        bTop = (twoRows ? slotTop - 8 : tireY) - 0.894 * bh;
+        var horizon = bTop + bh * 0.52;                       // 空と地面の境目
+
+        L = { W: W, H: H, twoRows: twoRows, s: s, laneH: laneH, roadH: roadH, roadTop: roadTop,
+              tireY: tireY, slotX: slotX };
+
+        // 背景
+        var hillsH = clamp(40, horizon * 0.4, 130);
+        sceneryEl.style.height = (horizon + 2) + "px";
+        hillsEl.style.height = hillsH + "px";
+        var hillTop = horizon - hillsH * 0.7;
+        var sunSize = clamp(30, horizon * 0.25, 44);
+        sunEl.style.width = sunSize + "px";
+        sunEl.style.height = sunSize + "px";
+        sunEl.style.top = clamp(6, hillTop - sunSize - 6, 70) + "px";
+        cloudsEl.style.top = clamp(4, hillTop * 0.3, 40) + "px";
+        cloudsEl.style.height = Math.max(40, hillTop * 0.5) + "px";
+        groundEl.style.top = horizon + "px";
+
+        // 場所の絵・枠
+        bld.style.left = bLeft + "px";
+        bld.style.top = bTop + "px";
+        bld.style.width = bw + "px";
+        bld.style.height = bh + "px";
+        for (i = 0; i < 3; i++) {
+          slotEls[i].style.left = slotX[i] + "px";
+          slotEls[i].style.top = slotTop + "px";
+          slotEls[i].style.width = fw + "px";
+          slotEls[i].style.height = slotH + "px";
+        }
+
+        // 道・まん中の点線・2車線
+        roadEl.style.top = roadTop + "px";
+        roadEl.style.height = roadH + "px";
+        roadLineEl.style.top = (roadTop + 6 + laneH + 5) + "px";
+        var laneBottom = [roadTop + 6 + laneH, roadTop + 6 + 2 * laneH + 8];
+        var speed = Math.max(30, W / CROSS_SEC);              // 速さ（px / 秒）
+        // 大きさが変わると 1周の長さと時間も変わるので、変える前に、走っているくるまの「1周のうちの位置（0〜1）」を控える。
+        // あとで、その位置から走りを作り直す（同じ車線のくるまの間隔を、こわさないため）
+        var phases = [];
+        var nowMs = Date.now();
+        for (var pi = 0; pi < roadCars.length; pi++) {
+          var pc = roadCars[pi];
+          var pel = laneEls[pc.lane];
+          if (pel._lp && !(pc.startAt && nowMs < pc.startAt)) phases.push({ c: pc, frac: laneU(pc, pel, nowMs) / pel._lp });
+        }
+        for (var li = 0; li < 2; li++) {
+          var el = laneEls[li];
+          var tire = laneBottom[li] - (twoRows ? 8 : 3);
+          el.style.top = (tire - TIRE_Y * s) + "px";
+          el.style.height = fh + "px";
+          // 1周の長さは「画面幅＋くるま2台ぶん」以上。車間は、くるま約0.7台ぶんのすき間
+          var n = el._n || 3;
+          var lp = Math.max(n * fw * GAP_RATIO, W + 2 * fw);
+          el.style.setProperty("--lp", lp + "px");
+          el.style.setProperty("--dur", (lp / speed).toFixed(2) + "s");
+          el.style.setProperty("--x0", (li === 0 ? W : -fw) + "px");
+          el._lp = lp;
+          el._x0 = li === 0 ? W : -fw;
+          el._v = speed / (reduced() ? 2 : 1);                // 動きをへらす設定のときは、半分の速さ
+        }
+        // 控えた位置から、負の遅れで走りを作り直す（まだ走り出していない補充のくるまは、そのまま）
+        for (pi = 0; pi < phases.length; pi++) {
+          var ph = phases[pi];
+          var pl = laneEls[ph.c.lane];
+          ph.c.run.style.animationDelay = (-ph.frac * pl._lp / pl._v).toFixed(3) + "s";
+        }
+        for (i = 0; i < roadCars.length; i++) {
+          var rc = roadCars[i];
+          setScale(rc, s);
+          rc.run.style.width = fw + "px";
+          rc.run.style.height = fh + "px";
+        }
+
+        // 枠のくるまを、新しい大きさと場所に置き直す（走りさり中は動かさない）
+        for (i = 0; i < parked.length; i++) {
+          var f = parked[i];
+          setScale(f, s);
+          f.fly.style.width = fw + "px";
+          f.fly.style.height = fh + "px";
+          f.fly.classList.remove("go");
+          f.fly.style.transform = "translate(" + slotX[i] + "px," + (tireY - TIRE_Y * s) + "px)";
+          if (scene === "leave" && f.leaving) {
+            // 走りさり中に回転したときも、新しい幅で右の外まで走り直す
+            f.mover.moveTo(K.stage.exitX() - slotX[i] + 2, 400);
+          }
+        }
+        placeHint();
+      }
+
+      // 画面の大きさ・回転が変わったら、場所と大きさを計算し直す
+      K.touch.onViewportChange(function () { layout(); });
+      // ほかのアプリやホーム画面から戻ったときも、置き直す
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) layout();
+      });
+      window.addEventListener("pageshow", function () { layout(); });
+
+      // ===== 大人用のボタン =====
+      // 音を消す・出すを切りかえたら、ボタンの大きさが変わるので、指マークの場所を計算し直す
+      K.touch.setupMuteButton(muteBtn, function () {
+        placeHint();
+        setTimeout(placeHint, 250);
+      });
+      K.touch.setupHomeButton(homeBtn, HOME_URL);
+
+      // ===== 最初の準備：こうじげんばから始める =====
+      layout();
+      buildScene();
+    })();
+  </script>
+
+</body>
+</html>

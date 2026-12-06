@@ -489,6 +489,35 @@
       display: block;
     }
 
+    /* ===== 12本目「おしごと だいしゅうごう！」のボタン =====
+       作りは1〜11本目のボタンと同じ。ふちと下の影の色だけ、道の灰色にして見分けやすくする */
+    .game-button.team-button {
+      border-color: #8c93a6;
+      box-shadow: 0 10px 0 #5a6073;
+      animation-delay: -2.4s;        /* ほかのボタンと、ゆれる向きを少しずらす */
+      background: linear-gradient(#bfeafc 0%, #e8f8fd 100%);
+    }
+    .game-button.team-button.pressed {
+      box-shadow: 0 2px 0 #5a6073;
+    }
+    .game-button .team-ground {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 120px;
+      background: linear-gradient(#6b7080 0, #6b7080 100%);
+    }
+    /* 座標の枠は 横300 × 縦240（ボタンの中と同じ大きさ）。id は使わない */
+    .team-svg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 300px;
+      height: 240px;
+      display: block;
+    }
+
     /* ===== 画面の高さが 400px 以下のとき（スマホ横・低い画面）の「つめた形」=====
        ボタンが多いので、ふだんの あきでは入らない。縦の向きを詰める（JavaScript の fitButtons と同じ値）。
        高さが 400px より高くても、ふだんの形で ボタンが小さくなりすぎる（率 0.3 未満）ときは、JavaScript が同じ形にする */
@@ -1325,6 +1354,38 @@
         <path d="M 96 142 L 130 96 L 166 128" fill="none" stroke-width="9"/>
         <path d="M 160 120 L 184 124 L 176 152 Q 160 154 156 138 Z" fill="#f7c33c"/>
       </g>
+    </svg>
+  </a>
+  </div></div>
+
+  <div class="slot"><div class="slot-inner">
+  <!-- 「おしごと だいしゅうごう！」へのボタン。
+       ファイルをダブルクリックで開いたときも動くように、index.html まで書く -->
+  <a class="game-button team-button" data-name="おしごと/だいしゅうごう！" id="top12-teamGame" href="games/12-team/index.html" aria-label="おしごと だいしゅうごう">
+    <div class="team-ground"></div>
+    <!-- 白い駐車のわくに、3台のくるまが入っている。この画面では動かさない。文字は入れない -->
+    <svg class="team-svg" viewBox="0 0 300 240" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="16" y="112" width="82" height="100" rx="4"/>
+        <rect x="109" y="112" width="82" height="100" rx="4"/>
+        <rect x="202" y="112" width="82" height="100" rx="4"/>
+      </g>
+      <g stroke="#4a4a4a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+        <!-- しょうぼうしゃ -->
+        <rect x="26" y="150" width="62" height="40" rx="8" fill="#e8483c"/>
+        <rect x="30" y="156" width="20" height="16" rx="3" fill="#bfe4f5"/>
+        <circle cx="40" cy="194" r="9" fill="#555"/><circle cx="76" cy="194" r="9" fill="#555"/>
+        <!-- ショベルカー -->
+        <rect x="119" y="176" width="62" height="20" rx="10" fill="#4a4a4a"/>
+        <rect x="127" y="148" width="38" height="30" rx="6" fill="#f7c33c"/>
+        <path d="M 160 156 L 178 132 L 190 150" fill="none" stroke="#f7c33c" stroke-width="7"/>
+        <!-- ゆうびんしゃ -->
+        <rect x="212" y="150" width="62" height="40" rx="8" fill="#ffffff"/>
+        <rect x="244" y="156" width="20" height="16" rx="3" fill="#bfe4f5"/>
+        <circle cx="228" cy="194" r="9" fill="#555"/><circle cx="262" cy="194" r="9" fill="#555"/>
+      </g>
+      <!-- 空のうえの大きな雲 -->
+      <ellipse cx="150" cy="48" rx="46" ry="18" fill="#ffffff"/>
     </svg>
   </a>
   </div></div>
