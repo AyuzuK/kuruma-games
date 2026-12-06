@@ -285,6 +285,7 @@
 
   <!-- 全部のゲームで使う、共通の部品（音 → さわる操作 → くるまの図鑑 → 順番と動き → くるまを選ぶ の順に読み込む） -->
   <script src="../../shared/kuruma-sound.js"></script>
+  <script src="../../shared/kuruma-bgm.js"></script>
   <script src="../../shared/kuruma-touch.js"></script>
   <script src="../../shared/kuruma-cars.js"></script>
   <script src="../../shared/kuruma-stage.js"></script>
@@ -1062,8 +1063,16 @@
         later(enter, DRIVE_TIME);
       }
 
+      // いまと違うくるまを、図鑑の中からランダムに選ぶ（画面の外にいるあいだに替える）
+      function randomOtherCar() {
+        var ids = K.cars.list().filter(function (id) { return id !== body.getAttribute("data-car"); });
+        return ids.length ? ids[Math.floor(Math.random() * ids.length)] : body.getAttribute("data-car");
+      }
+
       function enter() {
         setScene("enter");
+        setCar(randomOtherCar());          // 走りさったあと、次のくるまがランダムに入ってくる
+        layoutCar();                       // くるまの大きさが変わるので、置き直す
         mover.moveTo(K.stage.enterX(car.width * scale), 0);
         mover.moveTo(homeX, DRIVE_TIME);
         later(arrive, DRIVE_TIME);
