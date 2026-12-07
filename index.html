@@ -140,7 +140,9 @@
     .games[data-layout="grid"],
     .games[data-layout="grid3"],
     .games[data-layout="grid4"],
-    .games[data-layout="grid5"] {
+    .games[data-layout="grid5"],
+    .games[data-layout="grid6"],
+    .games[data-layout="grid7"] {
       display: flex;
       flex-direction: row;
       flex-wrap: wrap;
@@ -564,6 +566,83 @@
     body.narrow .game-name {
       left: -4px;
       width: calc(312px * var(--k, 1) + 8px);
+    }
+
+    /* ===== 6さい いじょう向けの帯（小さい子向けのボタンと、色と枠で はっきり分ける） =====
+       画面の下に固定する。帯の高さのぶんは、body の下の余白にして、上のボタンと重ならないようにする。
+       ゲームを足すときは、.older-games の中に .older-button を並べる（.slot にはしない） */
+    body {
+      box-sizing: border-box;
+      padding-bottom: var(--band-h);
+      --band-h: 88px;
+    }
+    .older-band {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--band-h);
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 0 10px;
+      background: #24325a;
+      border-top: 5px solid #ffd23f;
+    }
+    .older-title {
+      margin: 0;
+      flex: none;
+      font-size: 15px;
+      font-weight: bold;
+      line-height: 1.35;
+      color: #ffd23f;
+      text-align: center;
+    }
+    .older-title span { display: block; white-space: nowrap; }
+    .older-games {
+      display: flex;
+      gap: 12px;
+      min-width: 0;
+    }
+    .older-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 240px;
+      min-width: 0;
+      height: 60px;
+      margin-bottom: 4px;
+      box-sizing: border-box;
+      padding: 0 10px;
+      background: #ffffff;
+      border: 4px solid #333;
+      border-radius: 18px;
+      box-shadow: 0 6px 0 #101830;
+      color: #24325a;
+      font-size: 15px;
+      font-weight: bold;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .older-button svg {
+      flex: none;
+      display: block;
+      width: 68px;
+      height: 36px;
+    }
+    .older-button.pressed {
+      transform: translateY(5px);
+      box-shadow: 0 1px 0 #101830;
+    }
+    @media (max-height: 400px) {
+      body { --band-h: 56px; }
+      .older-band { border-top-width: 3px; }
+      .older-title { font-size: 13px; line-height: 1.25; }
+      .older-button { height: 40px; border-width: 3px; border-radius: 12px; box-shadow: 0 4px 0 #101830; }
+      .older-button svg { width: 52px; height: 28px; }
     }
   </style>
 </head>
@@ -1362,7 +1441,7 @@
   <div class="slot"><div class="slot-inner">
   <!-- 「みんなで つくろう！ こうじげんば」へのボタン。
        ファイルをダブルクリックで開いたときも動くように、index.html まで書く -->
-  <a class="game-button site-button" data-name="みんなで/つくろう！/こうじげんば" id="top11-siteGame" href="games/11-site/index.html" aria-label="こうじげんば">
+  <a class="game-button site-button" data-name="こうじげんば" id="top11-siteGame" href="games/11-site/index.html" aria-label="こうじげんば">
     <div class="site-ground"></div>
     <!-- できあがった赤い屋根のおうちと、はたらくショベルカー。この画面では動かさない。文字は入れない -->
     <svg class="site-svg" viewBox="0 0 300 240" aria-hidden="true" focusable="false">
@@ -1469,6 +1548,26 @@
   </div></div>
   </div>
 
+  <!-- 6さい いじょう向けのゲーム（小さい子向けと分けた帯） -->
+  <div class="older-band">
+    <p class="older-title"><span>6さい</span><span>いじょう</span></p>
+    <div class="older-games">
+      <a class="older-button" href="games/14-race/index.html" aria-label="おいぬけ！ レース">
+        <!-- 右へ走る車と、後ろの線 -->
+        <svg viewBox="0 0 68 36" aria-hidden="true" focusable="false">
+          <path d="M 3 12 L 15 12 M 1 19 L 13 19 M 5 26 L 15 26" fill="none" stroke="#5aa9e6" stroke-width="3" stroke-linecap="round"/>
+          <g stroke="#5a3d1e" stroke-width="2.5" stroke-linejoin="round">
+            <path d="M 19 28 L 19 20 Q 19 17 23 16 L 28 15 Q 33 6 42 6 Q 50 6 54 15 L 61 17 Q 66 18 66 23 L 66 28 Q 66 29 64 29 L 21 29 Q 19 29 19 28 Z" fill="#e8483c"/>
+            <path d="M 33 15 Q 36 10 42 10 Q 47 10 50 15 Z" fill="#dff3fc" stroke-width="2"/>
+            <circle cx="30" cy="29" r="5.5" fill="#4a4a4a"/>
+            <circle cx="55" cy="29" r="5.5" fill="#4a4a4a"/>
+          </g>
+        </svg>
+        <span>おいぬけ！ レース</span>
+      </a>
+    </div>
+  </div>
+
   <script>
     // 指が触れた瞬間に、ボタンを沈ませてからゲームを開く
     // （ゲームと同じく、指がすべっても反応するように pointerdown を使う）
@@ -1504,14 +1603,20 @@
       slot.appendChild(label);
     });
 
-    // ボタンがいくつ並んでも画面に入るように、並べ方と、縮める率（0.2〜1）を、いっしょに決める。
-    //   並べ方の表 LAYOUTS（縦1列 col・横1列 row・2列 grid・3列 grid3・4列 grid4・5列 grid5）と、ボタンの数 N から、
+    // 6さい いじょう向けの帯のボタン（沈み方は、ほかのボタンと同じ）
+    document.querySelectorAll(".older-button").forEach(function (button) {
+      button.addEventListener("pointerdown", function (e) { pressButton(button, e); });
+    });
+
+    // ボタンがいくつ並んでも画面に入るように、並べ方と、縮める率（0.16〜1）を、いっしょに決める。
+    //   下の帯（6さい いじょう）の高さは、先に引いてから計算する。
+    //   並べ方の表 LAYOUTS（縦1列 col・横1列 row・2列 grid・3列〜7列 grid3〜grid7）と、ボタンの数 N から、
     //   どの並べ方も 次の1つの式で率を出す（ボタンを足しても、式を書きかえなくてよい）：
     //     k ＝ min(1, (横幅 − 左右のあき − 列のあいだ × (列 − 1)) ÷ (312 × 列),
     //                 (高さ − 段のあいだ × (段 − 1) − 名前の帯 × 段) ÷ (268 × 段))
     //   段 ＝ ボタンの数 ÷ 列（切り上げ）。いちばん大きい率の並べ方を選ぶ（同じ率なら 表の上から）。
     //   選んだ並べ方は、ボタンを並べる箱の data-layout に書き、見た目の切りかえは CSS が行う。
-    //   2列〜5列のときは、箱の横はばを「列の数ぶん」に決めて折り返し、最後の段は まん中に寄せる。
+    //   2列〜7列のときは、箱の横はばを「列の数ぶん」に決めて折り返し、最後の段は まん中に寄せる。
     //   ボタンの場所は 312 × 268、列のあいだは 24px、画面のはしからは 16px、題名とボタンのあいだは 24px あける。
     //   名前の帯（LABEL_H ＝ 36px。ボタンの下の ゲームの名前の場所）を、1段ごとにとる。
     //   段のあいだ（rowGap）は、縦に詰めて ボタンを大きくするため 16px。
@@ -1537,13 +1642,16 @@
       { layout: "grid3", cols: 3 },
       { layout: "grid4", cols: 4 },
       { layout: "grid5", cols: 5 },
+      { layout: "grid6", cols: 6 },
+      { layout: "grid7", cols: 7 },
       { layout: "col",   cols: 1 },
       { layout: "row",   cols: BUTTON_COUNT }
     ];
     // ② 題名の高さを測る → ③ 段のあいだを書く → ④ 率を計算して、いちばん大きい並べ方を返す
     function measureLayouts(w, h, m) {
       // ② 題名の高さを測る（印を付けたあとに測る。付ける前だと、古い高さになる）
-      var room = h - m.vPad - title.offsetHeight - m.titleGap;      // 題名の下で、ボタンに使える高さ
+      var band = document.querySelector(".older-band");
+      var room = h - m.vPad - title.offsetHeight - m.titleGap - band.offsetHeight;  // 題名の下・帯の上で、ボタンに使える高さ
       // ③ 段のあいだも、その形の値で書き直す（回転したときも、戻るように）
       games.style.rowGap = m.rowGap + "px";
       // ④ 率を計算する
@@ -1579,10 +1687,10 @@
         form = NARROW;
         best = measureLayouts(w, h, form);
       }
-      var k = Math.max(0.2, best.k);   // 下限は 0.2（ボタンが10個になり、小さい縦画面で 0.3 だと はみ出すため）
+      var k = Math.max(0.16, best.k);  // 下限は 0.16（ボタンが多く、下の帯もあるので、小さい画面で はみ出さないように）
       games.setAttribute("data-layout", best.layout);
       games.style.setProperty("--k", k);
-      // 2列〜5列：列の数 × ボタンの場所 ＋ あいだ（わずかな誤差で折り返しが変わらないよう 1px ゆとりを足す）
+      // 2列〜7列：列の数 × ボタンの場所 ＋ あいだ（わずかな誤差で折り返しが変わらないよう 1px ゆとりを足す）
       if (best.layout.indexOf("grid") === 0) {
         games.style.width = (best.cols * 312 * k + (best.cols - 1) * form.colGap + 1) + "px";
       } else {
@@ -1601,7 +1709,7 @@
 
     // ブラウザの「戻る」でこの画面に戻ってきたとき、ボタンが沈んだままにならないようにする
     window.addEventListener("pageshow", function () {
-      document.querySelectorAll(".game-button").forEach(function (button) {
+      document.querySelectorAll(".game-button, .older-button").forEach(function (button) {
         button.classList.remove("pressed");
       });
     });
