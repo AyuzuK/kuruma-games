@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>くるまの かくれんぼ</title>
+
+  <!-- 全部のゲームで使う、共通の見た目 -->
+  <link rel="stylesheet" href="../../shared/kuruma-base.css">
+
+  <style>
+    /* ===== 色の決まり ===== */
+    :root {
+      --navy: #1f2d4d;      /* 文字（こい紺） */
+      --sky: #2fa0e0;       /* 「えで さがす」 */
+      --orange: #f08a24;    /* 「もじで さがす」 */
+      --ink: #3d322c;       /* おおいの輪郭 */
+    }
+    body {
+      background: #bfe6fa;
+      color: var(--navy);
+      font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic", system-ui, sans-serif;
+    }
+    /* 大人用ボタンと紙ふぶきは、場面や画面の上でも見えるように前へ出す */
+    .adult-btn { z-index: 20; }
+    .kuruma-confetti { z-index: 12; }
+
+    /* =====================================================
+       背景：空 → 遠くの町や丘 → 地面と道（高さは JavaScript が決める）
+       ===================================================== */
+    #bg { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; z-index: 0; }
+    #bg > * { position: absolute; left: 0; width: 100%; }
+    .sky { top: 0; height: 100%; }
+    .far { overflow: hidden; }
+    .far svg { display: block; width: 100%; height: 100%; }
+    .ground { bottom: 0; }
+    .strip { box-sizing: border-box; }
+
+    /* =====================================================
+       場面（車・おおい）。位置は JavaScript が決める
+       ===================================================== */
+    #scene { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+    .car { position: absolute; z-index: 2; }
+    .car .kuruma-hop { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 50% 100%; }
+    .car .kuruma-car { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    /* 図鑑の絵の中の影と光の輪は使わない */
+    .car .kuruma-car [data-part="shadow"], .car .kuruma-car [data-part="glow"],
+    .mini .kuruma-car [data-part="shadow"], .mini .kuruma-car [data-part="glow"] { display: none; }
+    .cover, .decor { position: absolute; }
+    .cover { z-index: 4; }
+    .decor { z-index: 1; }
+    .cover svg, .decor svg { display: block; overflow: hidden; }
+    .cover.flip { transform: scaleX(-1); }
+    .glow {
+      position: absolute; z-index: 3; border-radius: 18px;
+      background: radial-gradient(closest-side, rgba(255, 233, 130, 0.55), rgba(255, 233, 130, 0.12));
+      box-shadow: 0 0 22px 10px rgba(255, 214, 70, 0.75);
+      opacity: 0;
+      transition: opacity 0.6s ease-out;      /* ゆっくり明るくなって、そのまま光る（点滅しない） */
+    }
+    .glow.on { opacity: 1; }
+
+    /* まちがい：その車が軽く「ぽよん」とゆれるだけ */
+    .car.wob .kuruma-hop { animation: hide-wob 0.45s ease-out; }
+    @keyframes hide-wob {
+      0%   { transform: translate(0, 0) scale(1, 1); }
+      30%  { transform: translate(-5px, -9px) scale(0.98, 1.04); }
+      60%  { transform: translate(4px, 0) scale(1.04, 0.95); }
+      100% { transform: translate(0, 0) scale(1, 1); }
+    }
+    /* 見つけた：おおいの前へ出て、少しふくらみ、右へ走り出る */
+    .car.front { z-index: 6; }
+    .car.front .kuruma-hop { animation: hide-pop 0.4s ease-out; }
+    @keyframes hide-pop {
+      0%   { transform: scale(1); }
+      55%  { transform: scale(1.1); }
+      100% { transform: scale(1.05); }
+    }
+    .car.run { transition: transform 0.62s ease-in; }
+
+    /* =====================================================
+       上の段（お題と台数）
+       ===================================================== */
+    #modeBtn {
+      position: fixed; left: 12px; top: 12px; width: 64px; height: 60px; z-index: 20;
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      padding: 0; font: inherit; font-size: 11px; font-weight: bold; color: var(--navy);
+      background: #fff; border: 3px solid #ffffff; border-radius: 18px;
+      box-shadow: 0 3px 0 rgba(31, 45, 77, 0.25);
+      cursor: pointer; touch-action: none;
+    }
+    #modeBtn svg { display: block; width: 26px; height: 22px; }
+    body:not([data-scene="title"]) #modeBtn { display: flex; }
+
+    .hud {
+      position: fixed; left: 84px; right: 160px; top: 12px; height: 60px; z-index: 7;
+      display: none; gap: 8px; pointer-events: none;
+    }
+    body[data-scene="play"] .hud, body[data-scene="found"] .hud, body[data-scene="pause"] .hud { display: flex; }
+    .task {
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+      box-sizing: border-box; padding: 4px 12px; background: #fff; border-radius: 20px;
+      box-shadow: 0 3px 0 rgba(31, 45, 77, 0.22);
+    }
+    .mini { position: relative; flex: none; width: 56px; height: 40px; }
+    .mini .kuruma-car { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    .task.word .mini { display: none; }
+    .taskText { flex: 1; min-width: 0; height: 100%; overflow: hidden; display: flex; align-items: center; }
+    .taskText span { display: block; width: 100%; font-weight: bold; line-height: 1.15; }
+    .task.word .taskText span { text-align: center; }
+    .count {
+      flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-width: 76px; padding: 3px 8px; background: #fff; border-radius: 20px;
+      box-shadow: 0 3px 0 rgba(31, 45, 77, 0.22); line-height: 1.05;
+    }
+    .count .cn b { font-size: 28px; display: inline-block; }
+    .count .cn span { font-size: 14px; font-weight: bold; margin-left: 2px; }
+    .count small { font-size: 11px; color: #5b6784; white-space: nowrap; min-height: 12px; }
+    .count b.bump { animation: hide-bump 0.4s ease-out; }
+    @keyframes hide-bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+    /* 幅560px未満の縦画面：1段目に台数、2段目にお題 */
+    @media (max-width: 559.98px) {
+      .hud { left: 0; right: 0; top: 0; height: 136px; }
+      .count { position: absolute; left: 84px; top: 12px; height: 60px; padding: 3px 6px; min-width: 0; }
+      .count small { font-size: 10px; }
+      .task { position: absolute; left: 12px; right: 12px; top: 78px; height: 52px; }
+    }
+
+    /* =====================================================
+       はじめの画面（遊び方えらび）
+       ===================================================== */
+    .title {
+      position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 8;
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      box-sizing: border-box; padding: 80px 16px 16px;
+    }
+    body[data-scene="title"] .title { display: flex; }
+    .title h1 {
+      margin: 0; font-size: clamp(26px, 6vw, 46px); letter-spacing: 0.04em; color: var(--navy); text-align: center;
+      text-shadow: 3px 0 0 #fff, -3px 0 0 #fff, 0 3px 0 #fff, 0 -3px 0 #fff, 2px 2px 0 #fff, -2px 2px 0 #fff, 2px -2px 0 #fff, -2px -2px 0 #fff;
+    }
+    .modes { display: flex; gap: 18px; }
+    @media (max-aspect-ratio: 1/1) { .modes { flex-direction: column; } }
+    .mode {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      box-sizing: border-box; width: clamp(200px, 34vw, 270px); min-height: 124px; padding: 12px 16px;
+      font: inherit; font-weight: bold; color: #fff; border: 0; border-radius: 30px; cursor: pointer;
+      box-shadow: 0 7px 0 rgba(31, 45, 77, 0.28); touch-action: none;
+    }
+    .mode.picture { background: var(--sky); }
+    .mode.word { background: var(--orange); }
+    .mode svg { display: block; width: 52px; height: 40px; }
+    .mode .ml { font-size: clamp(22px, 4.4vw, 30px); }
+    .mode .mb { font-size: 15px; min-height: 18px; }
+    .erase {
+      margin-top: 6px; padding: 0 16px; min-height: 44px; font: inherit; font-size: 12px; color: #5b6784;
+      background: #f0f2f7; border: 2px solid #c9cfdd; border-radius: 999px; cursor: pointer;
+      touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+      visibility: hidden; transition: transform 0.2s;
+    }
+    .erase.on { visibility: visible; }
+    .erase.pressing { transform: scale(1.08); background: #ffe9a8; transition: transform 2s linear; }
+    @media (max-height: 420px) {
+      .title { padding-top: 10px; gap: 6px; }
+      .title h1 { font-size: 26px; }
+      .mode { min-height: 104px; padding: 8px 14px; }
+      .erase { margin-top: 0; }
+    }
+
+    /* =====================================================
+       クリア・一時停止
+       ===================================================== */
+    .clear, .pause {
+      position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 9;
+      display: none; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.35);
+    }
+    body[data-scene="clear"] .clear, body[data-scene="pause"] .pause { display: flex; }
+    .pause { z-index: 10; background: rgba(31, 45, 77, 0.35); }
+    .panel, .pcard {
+      box-sizing: border-box; max-width: calc(100% - 24px); padding: 18px 28px; text-align: center;
+      background: #fff; border-radius: 28px; box-shadow: 0 8px 0 rgba(31, 45, 77, 0.25);
+    }
+    .panel p, .pcard { margin: 0; }
+    .panel .c2 { margin-top: 6px; }
+    .panel .c3 { margin-top: 4px; }
+    .panel .c4 { margin-top: 4px; }
+    .c1 { font-size: 32px; font-weight: bold; color: var(--orange); }
+    .c2 { font-size: 22px; font-weight: bold; margin-top: 6px; }
+    .c3 { font-size: 15px; color: #5b6784; margin-top: 4px; }
+    .c4 { display: none; font-size: 20px; font-weight: bold; color: #d9801a; margin-top: 4px; }
+    body[data-record="new"] .c4 { display: block; }
+    .next {
+      margin-top: 12px; min-height: 56px; padding: 0 30px; font: inherit; font-size: 22px; font-weight: bold; color: #fff;
+      background: #1f9d55; border: 0; border-radius: 999px; box-shadow: 0 6px 0 #12663a; cursor: pointer;
+      touch-action: none; transition: opacity 0.3s;
+    }
+    .next.wait { opacity: 0.35; box-shadow: none; }
+    .pcard { font-size: 26px; font-weight: bold; line-height: 1.5; }
+    @media (max-height: 420px) {
+      .panel { padding: 8px 24px 12px; }
+      .c1 { font-size: 26px; } .c2 { font-size: 18px; } .c4 { font-size: 16px; }
+      .next { margin-top: 6px; min-height: 48px; font-size: 20px; }
+    }
+
+    /* =====================================================
+       動きを減らす設定：常時の動き・紙ふぶき・弾みを止め、小さな色の変化だけにする
+       ===================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      .count b.bump { animation: none; }
+      .car.front .kuruma-hop { animation: none; }
+      .car.run { transition: opacity 0.25s linear; opacity: 0; transform: none !important; }
+      .car.wob .kuruma-hop { animation: none; }
+      .car.moving .kuruma-car .spin, .car.moving .kuruma-car .tread { animation: none; }
+      .car.wob::after {
+        content: ""; position: absolute; left: -4px; top: -4px; right: -4px; bottom: -4px;
+        border: 3px solid #ffffff; border-radius: 12px; box-shadow: 0 0 0 2px var(--navy);
+      }
+      .glow { transition: none; }
+      .erase.pressing { transition: none; }
+    }
+  </style>
+</head>
+<body data-scene="title" data-mode="" data-stage="0" data-theme="" data-target="" data-found="0" data-hint="off" data-record="none">
+
+  <!-- 背景と場面（大きさと場所は JavaScript が決める） -->
+  <div id="bg" aria-hidden="true"></div>
+  <div id="scene" aria-hidden="true"></div>
+
+  <!-- 遊び方えらびに戻るボタン（左上） -->
+  <button id="modeBtn" type="button" aria-label="あそびかたを えらびなおす">
+    <svg viewBox="0 0 26 22" aria-hidden="true" focusable="false">
+      <path d="M 12 3 L 3 11 L 12 19 M 3 11 L 23 11" fill="none" stroke="#1f2d4d" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>もどる</span>
+  </button>
+
+  <!-- お題と台数 -->
+  <div class="hud" id="hud">
+    <div class="task" id="task">
+      <div class="mini" id="mini"></div>
+      <div class="taskText" id="taskText"><span id="taskSpan"></span></div>
+    </div>
+    <div class="count" id="count">
+      <div class="cn"><b id="countNum">0</b><span>だい</span></div>
+      <small id="countBest"></small>
+    </div>
+  </div>
+
+  <!-- 遊び方えらび -->
+  <div class="title" id="title">
+    <h1>くるまの かくれんぼ</h1>
+    <div class="modes">
+      <button class="mode picture" type="button" data-mode="picture">
+        <svg viewBox="0 0 52 40" aria-hidden="true" focusable="false">
+          <rect x="3" y="3" width="46" height="34" rx="7" fill="#fff" stroke="#1f2d4d" stroke-width="3"/>
+          <circle cx="16" cy="14" r="5" fill="#ffd23f"/>
+          <path d="M 7 32 L 20 19 L 29 28 L 36 22 L 45 32 Z" fill="#4fb26a"/>
+        </svg>
+        <span class="ml">えで さがす</span>
+        <span class="mb" id="bestPicture"></span>
+      </button>
+      <button class="mode word" type="button" data-mode="word">
+        <svg viewBox="0 0 52 40" aria-hidden="true" focusable="false">
+          <path d="M 8 4 H 44 A 5 5 0 0 1 49 9 V 26 A 5 5 0 0 1 44 31 H 28 L 20 38 L 21 31 H 8 A 5 5 0 0 1 3 26 V 9 A 5 5 0 0 1 8 4 Z" fill="#fff" stroke="#1f2d4d" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M 17 12 H 35 M 26 8 V 24 M 21 17 C 17 20 17 25 22 25 C 27 25 31 21 29 16" fill="none" stroke="#1f2d4d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="ml">もじで さがす</span>
+        <span class="mb" id="bestWord"></span>
+      </button>
+    </div>
+    <button class="erase" id="eraseBtn" type="button">きろくを けす（2びょう ながおし）</button>
+  </div>
+
+  <!-- 場面クリア -->
+  <div class="clear" id="clear">
+    <div class="panel">
+      <p class="c1">ばめん くりあ！</p>
+      <p class="c2" id="c2"></p>
+      <p class="c3" id="c3"></p>
+      <p class="c4">★ しんきろく！</p>
+      <button class="next wait" id="nextBtn" type="button">つぎの ばめんへ</button>
+    </div>
+  </div>
+
+  <!-- 一時停止 -->
+  <div class="pause" id="pause">
+    <div class="pcard">おやすみちゅう<br>タップで つづける</div>
+  </div>
+
+  <!-- 大人用のボタン（どちらも2秒長押し） -->
+  <button class="adult-btn home-btn" id="homeBtn" type="button" aria-label="もどる（2びょう ながおし）">
+    <svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="#5a3d1e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M 6 11.5 L 6 23 L 20 23 L 20 11.5" fill="#fff3c4"/>
+        <path d="M 2.5 13 L 13 3.5 L 23.5 13"/>
+        <path d="M 10.5 23 L 10.5 17 L 15.5 17 L 15.5 23"/>
+      </g>
+    </svg>
+  </button>
+  <button class="adult-btn mute-btn" id="muteBtn" type="button" aria-label="おとを けす（2びょう ながおし）">🔊</button>
+
+  <!-- 共通の部品（音 → BGM → さわる操作 → くるまの図鑑 → 順番と動き の順） -->
+  <script src="../../shared/kuruma-sound.js"></script>
+  <script src="../../shared/kuruma-bgm.js"></script>
+  <script src="../../shared/kuruma-touch.js"></script>
+  <script src="../../shared/kuruma-cars.js"></script>
+  <script src="../../shared/kuruma-stage.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+      var K = window.Kuruma;
+      var body = document.body;
+      var STORE_KEY = "kuruma_15_hide_best";
+      var HOME_URL = "../../index.html";
+
+      // ===== 数字の決まり =====
+      // 場面ごとの台数。hidP … かくれる車（えで）、hidW … かくれる車（もじで）、goal … 見つける台数、depth … 横かくし割合
+      var STAGES = [
+        { total: 4, hidP: 2, hidW: 1, goal: 2, depth: 0.35 },
+        { total: 6, hidP: 3, hidW: 2, goal: 3, depth: 0.40 },
+        { total: 6, hidP: 4, hidW: 3, goal: 3, depth: 0.45 },
+        { total: 8, hidP: 6, hidW: 4, goal: 4, depth: 0.50 }
+      ];
+      var THEMES = ["town", "construction", "depot", "park"];
+      var HINT_MS = 10000;      // ヒントが出るまで（ミリ秒）
+      var HINT_MISS = 3;        // ちがう車をさわって ヒントが出る回数
+      var START_GUARD = 350;    // 始まった直後にタップを無視する時間
+      var FOUND_TIME = 1100;    // 見つけた演出の長さ
+      var CLEAR_GUARD = 700;    // クリアで連打を無視する時間
+      var RESUME_GUARD = 250;   // 画面に戻ってから、再開できるまで
+      var CONTACT = 6;          // おおいと接する辺のさわれるゆとり（px）
+      var MIN_VIS = 44;         // 見えている部分の最小サイズ（px）
+
+      // 場面ごとの車（図鑑の id）
+      var GROUPS = {
+        town: ["police", "ambulance", "fire", "bus", "doubledecker", "taxi", "mail", "kitchencar", "kinderbus", "shirobai", "garbage", "sports", "tow"],
+        construction: ["shovel", "bulldozer", "dump", "mixer", "crane", "grader", "roller", "loader", "backhoe", "paver", "lifttruck", "tanker"],
+        depot: ["forklift", "wingtruck", "carrier"],
+        park: ["tractor", "snowplow"]
+      };
+      // 短くなじみのある名前（もじで さがす の1〜2場面目で、お題に選ばれやすくする）
+      var EASY = ["police", "bus", "fire", "taxi", "dump", "kinderbus", "ambulance", "mail", "shovel", "mixer", "tractor", "tow"];
+
+      // ===== 乱数と道具 =====
+      function makeRng(seed) {   // 同じ種から同じ数列を作る（置き直しても同じ配置にするため）
+        var a = seed >>> 0;
+        return function () {
+          a = (a + 0x6D2B79F5) >>> 0;
+          var t = a;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function shuffle(list, rand) {
+        var a = list.slice();
+        for (var i = a.length - 1; i > 0; i--) {
+          var j = Math.floor(rand() * (i + 1));
+          var t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+      function has(list, v) { return list.indexOf(v) >= 0; }
+      function byId(id) { return document.getElementById(id); }
+
+      // ===== 車の「本体の四角」を測る（絵の中の、影と光の輪を除いた、実際に描かれた範囲） =====
+      var boxCache = {};
+      function boxOf(id) {
+        if (boxCache[id]) return boxCache[id];
+        var def = K.cars.get(id);
+        var W = def ? def.width : 300;
+        var box = { x0: 0, y0: 0, x1: W, y1: 220 };
+        try {
+          var h = K.cars.create(id);
+          var holder = document.createElement("div");
+          holder.style.cssText = "position:fixed;left:-9999px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden";
+          var nodes = h.el.querySelectorAll('[data-part="shadow"],[data-part="glow"]');
+          for (var i = 0; i < nodes.length; i++) nodes[i].setAttribute("display", "none");
+          holder.appendChild(h.el);
+          document.body.appendChild(holder);
+          var b = h.el.getBBox();
+          document.body.removeChild(holder);
+          if (b && b.width > W * 0.5 && b.height > 80) {
+            box = {
+              x0: Math.max(0, b.x - 1.5), y0: Math.max(0, b.y - 1.5),
+              x1: Math.min(W, b.x + b.width + 1.5), y1: Math.min(220, b.y + b.height + 1.5)
+            };
+          }
+        } catch (e) { /* 測れなければ、絵の全体の四角を使う */ }
+        boxCache[id] = box;
+        return box;
+      }
+
+      // =====================================================
+      // 画面の分け方（計算だけ。画面には触らない）
+      // =====================================================
+      function layout(w, h, count) {
+        var hudH = w < 560 ? 136 : (h <= 340 ? 74 : (h <= 500 ? 76 : 88));
+        var padBottom = h <= 340 ? 6 : Math.max(12, h * 0.02);
+        var padX = w < 360 ? 6 : (w < 560 ? 12 : Math.max(16, w * 0.02));
+        var uW = w - padX * 2;
+        var uH = h - hudH - padBottom;
+        var land = w >= h;
+        var cols, rows;
+        if (count <= 4) { cols = 2; rows = 2; }
+        else if (count <= 6) { cols = land ? 3 : 2; rows = land ? 2 : 3; }
+        else { cols = land ? 4 : 2; rows = land ? 2 : 4; }
+        var cellW = Math.floor(uW / cols);
+        var cellH = Math.floor(uH / rows);
+        // 下限は、小さい画面でも車が枠からはみ出さない値まで下げる（350・230 は、おおい込みの幅と高さ）
+        var s = Math.max(0.32, Math.min(0.85, cellW / 350, cellH / 230));
+        s = Math.floor(s * 100 + 1e-9) / 100;
+        var offX = Math.floor((uW - cellW * cols) / 2);
+        var slots = [];
+        for (var i = 0; i < cols * rows; i++) {
+          slots.push({ x: padX + offX + (i % cols) * cellW, y: hudH + Math.floor(i / cols) * cellH, w: cellW, h: cellH });
+        }
+        return {
+          w: w, h: h, hudH: hudH, padX: padX, padBottom: padBottom, cols: cols, rows: rows,
+          cellW: cellW, cellH: cellH, s: s, slots: slots,
+          area: { x: padX, y: hudH, w: uW, h: uH }
+        };
+      }
+
+      // =====================================================
+      // 場面の中身を決める（どの車を・どれをかくすか・お題の順番）
+      // =====================================================
+      function pickIds(stage, mode, theme, total, rand, prevIds) {
+        var all = K.cars.list();
+        var known = {};
+        Object.keys(GROUPS).forEach(function (k) { GROUPS[k].forEach(function (id) { known[id] = true; }); });
+        var unknown = all.filter(function (id) { return !known[id]; });   // 図鑑に足された新しい車は、どの場面にも出られる
+        var main = GROUPS[theme].concat(unknown);
+        var extra = [];
+        if (theme === "depot") extra = GROUPS.town.concat(GROUPS.construction);
+        else if (theme === "park") extra = GROUPS.town.slice();
+        else extra = THEMES.reduce(function (acc, t) { return acc.concat(GROUPS[t]); }, []);
+        main = main.filter(function (id) { return has(all, id); });
+        extra = extra.filter(function (id) { return has(all, id) && !has(main, id); });
+        var easyFirst = mode === "word" && stage <= 2;
+        function order(list) {
+          var l = shuffle(list, rand);
+          var keyed = l.map(function (id, i) {
+            return { id: id, i: i, k: (prevIds && has(prevIds, id) ? 2 : 0) + (easyFirst && !has(EASY, id) ? 1 : 0) };
+          });
+          keyed.sort(function (a, b) { return a.k - b.k || a.i - b.i; });
+          return keyed.map(function (o) { return o.id; });
+        }
+        var ids = [], names = {};
+        order(main).concat(order(extra)).concat(order(all)).forEach(function (id) {
+          if (ids.length >= total || has(ids, id)) return;
+          var nm = K.cars.get(id).name;
+          if (names[nm]) return;
+          names[nm] = true;
+          ids.push(id);
+        });
+        return ids;
+      }
+
+      function compose(stage, mode, theme, rand, prevIds) {
+        var P = STAGES[Math.min(Math.max(stage, 1), 4) - 1];
+        var ids = pickIds(stage, mode, theme, P.total, rand, prevIds);
+        var n = ids.length;
+        var hidN = Math.min(n, mode === "picture" ? P.hidP : P.hidW);
+        var hiddenSet = shuffle(ids.map(function (_, i) { return i; }), rand).slice(0, hidN);
+        var slotPerm = shuffle(ids.map(function (_, i) { return i; }), rand);
+        var cars = ids.map(function (id, i) {
+          var hidden = has(hiddenSet, i);
+          var c = { idx: i, id: id, name: K.cars.get(id).name, hidden: hidden, found: false, slot: slotPerm[i], cover: null };
+          if (hidden) {
+            var jit = (rand() - 0.5) * 0.06;
+            c.cover = {
+              kind: rand() < 0.7 ? "side" : "down",
+              side: rand() < 0.5 ? "left" : "right",
+              variant: Math.floor(rand() * 3),
+              fs: Math.min(0.5, Math.max(0.35, P.depth + jit)),          // 横おおい：本体幅の35〜50%
+              fd: Math.min(0.35, Math.max(0.2, P.depth - 0.15 + jit))    // 下おおい：本体高さの20〜35%
+            };
+          }
+          return c;
+        });
+        // 飾りのおおい（0〜2個）
+        var decorN = Math.floor(rand() * 3);
+        var decor = shuffle(ids.map(function (_, i) { return i; }), rand).slice(0, decorN)
+          .map(function (i) { return { idx: i, variant: Math.floor(rand() * 2) }; });
+
+        // お題の順番
+        var hid = cars.filter(function (c) { return c.hidden; }).map(function (c) { return c.idx; });
+        var vis = cars.filter(function (c) { return !c.hidden; }).map(function (c) { return c.idx; });
+        function prefer(list) {   // やさしい名前を前に
+          var l = shuffle(list, rand);
+          if (mode === "word" && stage <= 2) {
+            var k = l.map(function (i, p) { return { i: i, p: p, e: has(EASY, cars[i].id) ? 0 : 1 }; });
+            k.sort(function (a, b) { return a.e - b.e || a.p - b.p; });
+            l = k.map(function (o) { return o.i; });
+          }
+          return l;
+        }
+        var targets;
+        if (mode === "picture") {
+          targets = shuffle(hid, rand).slice(0, P.goal);
+        } else if (stage <= 1) {
+          targets = [prefer(vis)[0], prefer(hid)[0]];     // 1問目は見えている車、2問目はかくれた車
+        } else {
+          var nh = Math.min(hid.length, rand() < 0.5 ? 1 : 2, P.goal - 1);
+          var nv = P.goal - nh;
+          targets = shuffle(prefer(hid).slice(0, nh).concat(prefer(vis).slice(0, nv)), rand);
+        }
+        targets = targets.filter(function (t) { return t !== undefined; });
+        return {
+          stage: stage, mode: mode, theme: theme, goal: Math.min(P.goal, targets.length),
+          cars: cars, decor: decor, targets: targets, seed: Math.floor(rand() * 1e9)
+        };
+      }
+
+      // =====================================================
+      // 置き方（枠に1台ずつ。おおいと、見えている部分と、さわれる範囲を計算する）
+      // =====================================================
+      function place(comp, vp, rand) {
+        var L = layout(vp.w, vp.h, comp.cars.length);
+        var s = L.s;
+        function jit(lo, hi) {      // 枠の余白の中で、中心から±35%以内に動かす
+          if (hi < lo) { lo = hi = (lo + hi) / 2; }
+          return lo + (hi - lo) * (0.5 + (rand() - 0.5) * 0.7);
+        }
+        var cars = comp.cars.map(function (cc) {
+          var slot = L.slots[cc.slot];
+          var bx = boxOf(cc.id);
+          var bw = (bx.x1 - bx.x0) * s, bh = (bx.y1 - bx.y0) * s;
+          var kind = null, f = 0, ext = 0, extDown = 0, up = 0, dm = 0;
+          if (cc.hidden) {
+            kind = cc.cover.kind;
+            // 下おおいは、残る高さが48px未満になるときは横おおいに切りかえる
+            if (kind === "down" && (1 - cc.cover.fd) * bh < 48) kind = "side";
+          }
+          var xLo = slot.x, xHi = slot.x + L.cellW - bw, yLo = slot.y, yHi = slot.y + L.cellH - bh;
+          if (kind === "side") {
+            ext = Math.min(0.12 * bw, Math.max(0, L.cellW - bw));
+            up = Math.min(0.1 * bh, Math.max(0, L.cellH - bh) / 2);
+            if (cc.cover.side === "left") xLo += ext; else xHi -= ext;
+            yLo += up;
+            f = cc.cover.fs;
+          } else if (kind === "down") {
+            extDown = Math.min(8 * s, Math.max(0, L.cellH - bh));
+            dm = Math.min(4, Math.max(0, (L.cellW - bw) / 2));
+            xLo += dm; xHi -= dm; yHi -= extDown;
+            f = cc.cover.fd;
+          }
+          var x = jit(xLo, xHi), y = jit(yLo, yHi);
+          // 見えている部分が 44px 以上になるまで、おおいを浅くする
+          if (kind === "side") { while (f > 0 && bw * (1 - f) < MIN_VIS) f -= 0.02; }
+          if (kind === "down") { while (f > 0 && bh * (1 - f) < MIN_VIS) f -= 0.02; }
+          if (f < 0) f = 0;
+
+          var vis = { x: x, y: y, w: bw, h: bh };
+          var hit = { x: x, y: y, w: bw, h: bh };
+          var cover = null, occ0 = x, occ1 = x + bw;
+          if (kind === "side") {
+            var left = cc.cover.side === "left";
+            if (left) {
+              vis = { x: x + f * bw, y: y, w: bw - f * bw, h: bh };
+              hit = { x: vis.x - Math.min(CONTACT, f * bw), y: y, w: vis.w + Math.min(CONTACT, f * bw), h: bh };
+              cover = { x: x - ext, y: y - up, w: ext + f * bw, h: up + bh };
+              occ0 = x - ext;
+            } else {
+              vis = { x: x, y: y, w: bw - f * bw, h: bh };
+              hit = { x: x, y: y, w: vis.w + Math.min(CONTACT, f * bw), h: bh };
+              cover = { x: x + bw - f * bw, y: y - up, w: f * bw + ext, h: up + bh };
+              occ1 = x + bw + ext;
+            }
+          } else if (kind === "down") {
+            vis = { x: x, y: y, w: bw, h: bh - f * bh };
+            hit = { x: x, y: y, w: bw, h: vis.h + Math.min(CONTACT, f * bh) };
+            cover = { x: x - dm, y: y + bh - f * bh, w: bw + dm * 2, h: f * bh + extDown };
+            occ0 = x - dm; occ1 = x + bw + dm;
+          }
+          // さわれる範囲が 44px 未満なら、自分の枠の中で広げる（ほかの枠の車とは重ならない）
+          if (hit.w < MIN_VIS) {
+            var ex = Math.min(MIN_VIS, slot.w);
+            var hx = Math.min(Math.max(hit.x + hit.w / 2 - ex / 2, slot.x), slot.x + slot.w - ex);
+            hit = { x: hx, y: hit.y, w: ex, h: hit.h };
+          }
+          if (hit.h < MIN_VIS) {
+            var ey = Math.min(MIN_VIS, slot.h);
+            var hy = Math.min(Math.max(hit.y + hit.h / 2 - ey / 2, slot.y), slot.y + slot.h - ey);
+            hit = { x: hit.x, y: hy, w: hit.w, h: ey };
+          }
+          return {
+            idx: cc.idx, id: cc.id, name: cc.name, hidden: cc.hidden, found: cc.found, s: s,
+            x: x, y: y, w: bw, h: bh, ox: -bx.x0 * s, oy: -bx.y0 * s,
+            visibleRect: vis, hitRect: hit,
+            cover: cover ? { kind: kind, side: cc.cover.side, variant: cc.cover.variant, f: f, rect: cover } : null,
+            _slot: slot, _occ0: occ0, _occ1: occ1
+          };
+        });
+        // 飾りのおおい：自分の枠の中の、車とおおいが使っていない側のすき間に置く
+        var decors = [];
+        comp.decor.forEach(function (d) {
+          var c = cars[d.idx];
+          var slot = c._slot;
+          var leftFree = c._occ0 - slot.x, rightFree = slot.x + slot.w - c._occ1;
+          var useLeft = leftFree >= rightFree;
+          var free = useLeft ? leftFree : rightFree;
+          var dw = Math.min(0.3 * c.w, free - 6);
+          if (dw < 24) return;
+          var dh = Math.min(dw * 0.8, c.h);
+          var dx = useLeft ? slot.x + 2 : slot.x + slot.w - 2 - dw;
+          decors.push({ x: dx, y: c.y + c.h - dh, w: dw, h: dh, variant: d.variant });
+        });
+        cars.forEach(function (c) { delete c._slot; delete c._occ0; delete c._occ1; });
+        return {
+          stage: comp.stage, mode: comp.mode, theme: comp.theme, layout: L, s: s,
+          cars: cars, decors: decors, targets: comp.targets.slice(), goal: comp.goal, comp: comp
+        };
+      }
+
+      function buildStage(stage, mode, theme, viewport, rand, prevIds) {
+        rand = rand || Math.random;
+        var comp = compose(stage, mode, theme, rand, prevIds || []);
+        return place(comp, viewport, makeRng(comp.seed));
+      }
+
+      // さわった所にある車を探す（見えている部分だけが当たり）
+      function hitTest(cars, x, y) {
+        for (var i = 0; i < cars.length; i++) {
+          var c = cars[i];
+          if (c.found) continue;
+          var r = c.hitRect;
+          if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return c;
+        }
+        return null;
+      }
+      // お題の車と同じ名前で、まだ見つけていない車なら正解
+      function isMatch(car, target) {
+        return !!(car && target && car.name === target.name && !car.found);
+      }
+
+      // =====================================================
+      // おおいの絵（実際の大きさで描く。ゆがまない）
+      // =====================================================
+      function n1(v) { return Math.round(v * 10) / 10; }
+      function rc(x, y, w, h, fill, r, extra) {
+        return '<rect x="' + n1(x) + '" y="' + n1(y) + '" width="' + n1(Math.max(0, w)) + '" height="' + n1(Math.max(0, h)) +
+          '" rx="' + n1(r || 0) + '" fill="' + fill + '" ' + (extra || "") + '/>';
+      }
+      function ci(cx, cy, r, fill, extra) {
+        return '<circle cx="' + n1(cx) + '" cy="' + n1(cy) + '" r="' + n1(r) + '" fill="' + fill + '" ' + (extra || "") + '/>';
+      }
+      function ep(cx, cy, rx, ry, fill, extra) {
+        return '<ellipse cx="' + n1(cx) + '" cy="' + n1(cy) + '" rx="' + n1(rx) + '" ry="' + n1(ry) + '" fill="' + fill + '" ' + (extra || "") + '/>';
+      }
+      function pg(pts, fill, extra) {
+        return '<path d="M ' + pts.map(function (p) { return n1(p[0]) + " " + n1(p[1]); }).join(" L ") + ' Z" fill="' + fill + '" ' + (extra || "") + '/>';
+      }
+      var NS = 'stroke="none"';
+
+      // よこおおい（外がわが左。右に置くときは左右を反転する）
+      var SIDE = {
+        town: [
+          function shop(w, h) {
+            var s = rc(0, h * 0.1, w, h * 0.9, "#e08a64", 2) + rc(0, 0, w, h * 0.14, "#8e4a3c", 3);
+            var n = Math.max(3, Math.round(w / 14)), sw = w / n;
+            for (var i = 0; i < n; i++) s += rc(i * sw, h * 0.36, sw, h * 0.14, i % 2 ? "#fff1d6" : "#d9443b", 0);
+            return s + rc(w * 0.12, h * 0.58, w * 0.34, h * 0.22, "#bfe5f5", 3) + rc(w * 0.58, h * 0.58, w * 0.26, h * 0.42, "#8a5a3a", 3);
+          },
+          function tree(w, h) {
+            return rc(w * 0.4, h * 0.5, w * 0.2, h * 0.5, "#8a5a3a", 3) + ep(w * 0.5, h * 0.4, w * 0.46, h * 0.4, "#3f9a4d") +
+              ep(w * 0.36, h * 0.3, w * 0.2, h * 0.13, "#63b96a", NS) + rc(0, h * 0.74, w, h * 0.26, "#2f7f3f", h * 0.08);
+          },
+          function office(w, h) {
+            var s = rc(0, h * 0.06, w, h * 0.94, "#9fb3c8", 3);
+            var cols = Math.max(2, Math.floor(w / 22)), rows = Math.max(2, Math.floor(h / 28));
+            for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+              s += rc(6 + c * (w - 12) / cols, h * 0.12 + r * (h * 0.82) / rows, (w - 12) / cols - 6, (h * 0.82) / rows - 8, "#e8f4fb", 2);
+            }
+            return s;
+          }
+        ],
+        construction: [
+          function pipes(w, h) {
+            var r = Math.max(9, h / 7), s = rc(0, h - r * 3.6, w, r * 3.6, "#bfae8c", 3);
+            for (var k = 0; k < 3; k++) {
+              var cnt = Math.max(1, Math.floor(w / (2 * r)) - k);
+              for (var i = 0; i < cnt; i++) {
+                var cx = r + i * 2 * r + k * r, cy = h - r - k * r * 1.7;
+                s += ci(cx, cy, r, "#d6c9ad") + ci(cx, cy, r * 0.6, "#6f6455");
+              }
+            }
+            return s;
+          },
+          function wall(w, h) {
+            var s = rc(0, h * 0.2, w, h * 0.8, "#d9c49c", 3);
+            for (var y = h * 0.38; y < h; y += h / 6) s += '<path d="M 0 ' + n1(y) + ' H ' + n1(w) + '" fill="none"/>';
+            return s + rc(0, h * 0.2, w, h * 0.18, "#4f8fb5", 3);
+          },
+          function hut(w, h) {
+            return rc(w * 0.05, h * 0.35, w * 0.95, h * 0.65, "#e3b073", 3) + pg([[0, h * 0.4], [w * 0.5, h * 0.06], [w, h * 0.4]], "#b5533c") +
+              rc(w * 0.55, h * 0.62, w * 0.25, h * 0.38, "#7a4f33", 3) + rc(w * 0.15, h * 0.55, w * 0.25, h * 0.2, "#bfe5f5", 3);
+          }
+        ],
+        depot: [
+          function container(w, h) {
+            var s = rc(0, h * 0.12, w, h * 0.88, "#5f87a0", 3);
+            for (var x = 8; x < w - 4; x += 12) s += '<path d="M ' + n1(x) + ' ' + n1(h * 0.2) + ' V ' + n1(h * 0.96) + '" stroke="#84a8bf" stroke-width="3" fill="none"/>';
+            return s + rc(0, h * 0.12, w, 7, "#496b82", 2);
+          },
+          function boxes(w, h) {
+            var s = "", cols = Math.max(1, Math.round(w / 36)), rows = Math.max(2, Math.round(h / 32)), bw = w / cols, bh = h / rows;
+            for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+              s += rc(c * bw, r * bh, bw, bh, (r + c) % 2 ? "#b98650" : "#c8995f", 2) + rc(c * bw + bw * 0.42, r * bh, bw * 0.16, bh, "#e9d7b0", 0, NS);
+            }
+            return s;
+          },
+          function pillar(w, h) {
+            return rc(0, 0, w, h, "#a4adb6", 3) + rc(0, h * 0.72, w, h * 0.28, "#f2c230", 3) + rc(w * 0.1, h * 0.06, w * 0.8, h * 0.1, "#7d8791", 2);
+          }
+        ],
+        park: [
+          function bigTree(w, h) {
+            return rc(w * 0.4, h * 0.5, w * 0.2, h * 0.5, "#7a4f33", 3) + ep(w * 0.5, h * 0.43, w * 0.46, h * 0.39, "#2f7d3e") +
+              ep(w * 0.3, h * 0.28, w * 0.22, h * 0.14, "#4fa05a", NS) + ep(w * 0.7, h * 0.5, w * 0.2, h * 0.12, "#4fa05a", NS) +
+              rc(0, h * 0.76, w, h * 0.24, "#256a33", h * 0.08);
+          },
+          function barn(w, h) {
+            return rc(0, h * 0.25, w, h * 0.75, "#b5533c", 3) + pg([[0, h * 0.3], [w * 0.1, 0], [w, 0], [w, h * 0.3]], "#7b5a4a") +
+              rc(w * 0.3, h * 0.5, w * 0.4, h * 0.5, "#fff1d6", 3) + '<path d="M ' + n1(w * 0.3) + ' ' + n1(h * 0.5) + ' L ' + n1(w * 0.7) + ' ' + n1(h) +
+              ' M ' + n1(w * 0.7) + ' ' + n1(h * 0.5) + ' L ' + n1(w * 0.3) + ' ' + n1(h) + '" fill="none"/>';
+          },
+          function cabin(w, h) {
+            var s = rc(0, h * 0.3, w, h * 0.7, "#c9935a", 3);
+            for (var y = h * 0.45; y < h; y += h * 0.15) s += '<path d="M 0 ' + n1(y) + ' H ' + n1(w) + '" stroke="#a5703c" stroke-width="2" fill="none"/>';
+            return s + rc(0, h * 0.08, w, h * 0.24, "#7b5a4a", 3) + rc(w * 0.5, h * 0.55, w * 0.25, h * 0.45, "#6b4428", 3) + rc(w * 0.1, h * 0.5, w * 0.25, h * 0.2, "#bfe5f5", 3);
+          }
+        ]
+      };
+      // したおおい
+      var DOWN = {
+        town: [
+          function hedge(w, h) {
+            var s = rc(0, h * 0.1, w, h * 0.9, "#3f9a4d", h * 0.3);
+            for (var x = 8; x < w - 4; x += 16) s += ci(x, h * 0.45, Math.max(2, h * 0.1), "#63b96a", NS);
+            return s;
+          },
+          function rail(w, h) {
+            var s = rc(0, h * 0.15, w, h * 0.55, "#cfd5dc", 4) + rc(0, h * 0.7, w, h * 0.3, "#8d96a1", 2);
+            for (var x = 6; x < w - 4; x += 34) s += rc(x, h * 0.1, 7, h * 0.9, "#8d96a1", 2);
+            return s;
+          }
+        ],
+        construction: [
+          function cones(w, h) {
+            var s = rc(0, h * 0.55, w, h * 0.45, "#f0e0b8", 3), cw = Math.max(14, h * 0.9), cnt = Math.max(1, Math.floor(w / (cw * 1.2)));
+            for (var i = 0; i < cnt; i++) {
+              var cx = (i + 0.5) * w / cnt;
+              s += pg([[cx - cw / 2, h], [cx, h * 0.02], [cx + cw / 2, h]], "#f08a24") + rc(cx - cw * 0.22, h * 0.45, cw * 0.44, h * 0.18, "#ffffff", 0, NS);
+            }
+            return s;
+          },
+          function sand(w, h) {
+            return '<path d="M 0 ' + n1(h) + ' Q ' + n1(w * 0.25) + ' 0 ' + n1(w * 0.5) + ' ' + n1(h * 0.15) + ' T ' + n1(w) + ' ' + n1(h) + ' Z" fill="#dcbc7a"/>';
+          }
+        ],
+        depot: [
+          function pallets(w, h) {
+            var s = "", cnt = Math.max(1, Math.round(w / 40)), pw = w / cnt;
+            for (var i = 0; i < cnt; i++) s += rc(i * pw, h * 0.1, pw, h * 0.9, "#c8995f", 2) + rc(i * pw + 3, h * 0.4, pw - 6, h * 0.14, "#a5703c", 0, NS);
+            return s;
+          },
+          function fence(w, h) {
+            var s = rc(0, h * 0.18, w, h * 0.26, "#7e8c97", 3) + rc(0, h * 0.58, w, h * 0.26, "#7e8c97", 3);
+            for (var x = 6; x < w - 4; x += 36) s += rc(x, 0, 8, h, "#5d6b76", 2);
+            return s;
+          }
+        ],
+        park: [
+          function flowers(w, h) {
+            var s = rc(0, h * 0.1, w, h * 0.9, "#3f9a4d", h * 0.3), cols = ["#ff8fb0", "#ffd23f", "#ffffff"];
+            for (var x = 10, i = 0; x < w - 4; x += 18, i++) s += ci(x, h * (0.35 + (i % 2) * 0.25), Math.max(2.5, h * 0.09), cols[i % 3], NS);
+            return s;
+          },
+          function logs(w, h) {
+            var rows = Math.max(1, Math.round(h / 16)), rh = h / rows, s = "";
+            for (var r = 0; r < rows; r++) s += rc(0, r * rh, w, rh, "#a9743f", rh / 2) + ci(rh / 2, r * rh + rh / 2, rh * 0.28, "#d9a86b");
+            return s;
+          }
+        ]
+      };
+      function coverSVG(theme, kind, variant, w, h) {
+        var list = (kind === "down" ? DOWN : SIDE)[theme];
+        var inner = list[variant % list.length](w, h);
+        return '<svg width="' + n1(w) + '" height="' + n1(h) + '" viewBox="0 0 ' + n1(w) + ' ' + n1(h) + '" focusable="false">' +
+          '<g stroke="' + "#3d322c" + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">' + inner + '</g></svg>';
+      }
+
+      // =====================================================
+      // 背景（空・遠くの景色・地面と道）
+      // =====================================================
+      var PAL = {
+        town: { sky: ["#6fc0ee", "#d3f0fc"], g1: "#d8d2c4", g2: "#7d8696", line: "#ffffff" },
+        construction: { sky: ["#86cdee", "#f4efc9"], g1: "#d9c08c", g2: "#c4a870", line: "#f2c230" },
+        depot: { sky: ["#9fd0ee", "#e6f3fb"], g1: "#bcc1c7", g2: "#a2a8b0", line: "#f2c230" },
+        park: { sky: ["#58b6f0", "#cbedfb"], g1: "#8fcf6a", g2: "#c9a679", line: "#f5e8c0" }
+      };
+      function hills(c1, c2) {
+        return '<path d="M0 220 Q 200 140 420 212 T 800 196 T 1200 186 L1200 300 L0 300 Z" fill="' + c1 + '"/>' +
+          '<path d="M0 250 Q 300 190 600 244 T 1200 232 L1200 300 L0 300 Z" fill="' + c2 + '"/>';
+      }
+      function skyline(colors, base) {
+        var s = "";
+        for (var i = 0; i < 14; i++) {
+          var x = i * 88 - 10, bw = 70, bh = 70 + ((i * 37) % 7) * 16;
+          s += '<rect x="' + x + '" y="' + (base - bh) + '" width="' + bw + '" height="' + bh + '" fill="' + colors[i % colors.length] + '"/>';
+          for (var r = 0; r < Math.floor(bh / 28); r++) {
+            s += '<rect x="' + (x + 10) + '" y="' + (base - bh + 10 + r * 28) + '" width="16" height="12" fill="#ffffff" opacity="0.6"/>' +
+              '<rect x="' + (x + 40) + '" y="' + (base - bh + 10 + r * 28) + '" width="16" height="12" fill="#ffffff" opacity="0.6"/>';
+          }
+        }
+        return s;
+      }
+      var FAR = {
+        town: function () { return hills("#a8d8a0", "#8cc58f") + skyline(["#f0c6a8", "#cfe0ee", "#f4e3b0", "#d8c4e0"], 250); },
+        construction: function () {
+          return hills("#e3cf9c", "#d6bb80") +
+            '<path d="M900 250 V60 M900 60 H1100 M1100 60 V110 M900 90 L1000 60 M860 250 V230 H940 V250" fill="none" stroke="#e0a32a" stroke-width="7"/>' +
+            skyline(["#cdd6df", "#dfe3e8"], 236);
+        },
+        depot: function () {
+          var s = hills("#c8d6e0", "#b3c4d1");
+          for (var i = 0; i < 4; i++) {
+            var x = 40 + i * 300;
+            s += '<rect x="' + x + '" y="150" width="240" height="100" fill="#9fb2c2"/><path d="M' + (x - 10) + ' 152 L' + (x + 120) + ' 112 L' + (x + 250) + ' 152 Z" fill="#8a9fb1"/>' +
+              '<rect x="' + (x + 80) + '" y="190" width="80" height="60" fill="#c8d6e0"/>';
+          }
+          return s;
+        },
+        park: function () {
+          var s = hills("#7cc67a", "#5fb468");
+          for (var i = 0; i < 9; i++) {
+            var x = 60 + i * 135;
+            s += '<rect x="' + (x - 5) + '" y="' + (214 - (i % 3) * 8) + '" width="10" height="40" fill="#8a5a3a"/>' +
+              '<circle cx="' + x + '" cy="' + (200 - (i % 3) * 8) + '" r="' + (34 + (i % 2) * 8) + '" fill="#3f9a4d"/>';
+          }
+          return s;
+        }
+      };
+      var bgEl = byId("bg");
+      function setBackground(theme, L) {
+        var w = window.innerWidth, h = window.innerHeight;
+        var P = PAL[theme];
+        var hudH = L ? L.hudH : (w < 560 ? 136 : (h <= 340 ? 74 : (h <= 500 ? 76 : 88)));
+        var cellH = L ? L.cellH : (h - hudH) / 2;
+        var horizon = Math.round(hudH + cellH * 0.45);
+        var farH = Math.min(horizon, 300);
+        var html = '<div class="sky" style="background:linear-gradient(' + P.sky[0] + ',' + P.sky[1] + ')"></div>' +
+          '<div class="far" style="top:' + (horizon - farH) + 'px;height:' + farH + 'px"><svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice">' + FAR[theme]() + '</svg></div>' +
+          '<div class="ground" style="top:' + horizon + 'px;background:' + P.g1 + ';border-top:3px solid rgba(61,50,44,0.35)"></div>';
+        if (L) {
+          for (var r = 0; r < L.rows; r++) {
+            var top = Math.round(L.area.y + r * L.cellH + L.cellH * 0.5);
+            html += '<div class="strip" style="top:' + top + 'px;height:' + Math.round(L.cellH * 0.46) + 'px;' +
+              'background:repeating-linear-gradient(90deg,' + P.line + ' 0 24px,transparent 24px 48px) 0 50% / 100% 3px no-repeat,' + P.g2 + '"></div>';
+          }
+        }
+        bgEl.innerHTML = html;
+      }
+
+      // =====================================================
+      // 記録（端末の中だけ。モードごとのベスト）
+      // =====================================================
+      var best = { picture: 0, word: 0 };
+      function cleanNum(v) { v = Math.floor(Number(v)); return isFinite(v) && v > 0 ? v : 0; }
+      function loadBest() {
+        try {
+          var o = JSON.parse(window.localStorage.getItem(STORE_KEY));
+          if (o && typeof o === "object") { best.picture = cleanNum(o.picture); best.word = cleanNum(o.word); }
+        } catch (e) { /* 使えなくても、メモリの中で遊べる */ }
+      }
+      function saveBest() {
+        try { window.localStorage.setItem(STORE_KEY, JSON.stringify({ picture: best.picture, word: best.word })); } catch (e) { /* 保存できなくても遊べる */ }
+      }
+
+      // =====================================================
+      // 音
+      // =====================================================
+      var NOTES = [523.25, 659.25, 783.99, 1046.5];     // ド5・ミ5・ソ5・ド6
+      function playClear() {
+        var ctx = K.sound.beginSound(0.65, true);
+        if (!ctx) return;
+        var t = ctx.currentTime;
+        for (var i = 0; i < NOTES.length; i++) K.sound.tone(ctx, "sine", NOTES[i], NOTES[i], t + i * 0.15, 0.3, 0.16, 2400);
+      }
+      function playButton() {
+        var ctx = K.sound.beginSound(0.10, false);
+        if (!ctx) return;
+        K.sound.tone(ctx, "sine", 660, 660, ctx.currentTime, 0.1, 0.08, 2400);
+      }
+
+      // =====================================================
+      // 状態
+      // =====================================================
+      var scene = "title";
+      var mode = "";
+      var stage = 0;
+      var S = null;                // いまの場面（置き方まで）
+      var qIndex = 0;              // 何問目か
+      var foundTotal = 0;          // 見つけた累計（このプレイ）
+      var bestAtStart = 0;         // プレイ開始時のベスト
+      var wrong = 0;
+      var hintOn = false;
+      var guardUntil = 0;
+      var clearReadyAt = 0;
+      var resumeAt = 0;
+      var carEls = {};             // idx → { el, handle }
+      var glowEl = null;
+      var timers = [];
+      var hintTimer = null, hintLeft = HINT_MS, hintStartedAt = 0;
+      var lastW = 0, lastH = 0;
+
+      var sceneEl = byId("scene");
+      var taskEl = byId("task"), taskSpan = byId("taskSpan"), miniEl = byId("mini");
+      var countNum = byId("countNum"), countBest = byId("countBest");
+      var eraseBtn = byId("eraseBtn"), nextBtn = byId("nextBtn");
+      var muteBtn = byId("muteBtn"), homeBtn = byId("homeBtn");
+
+      function setScene(name) {
+        scene = name;
+        body.setAttribute("data-scene", name);
+      }
+      function setData() {
+        body.setAttribute("data-mode", mode);
+        body.setAttribute("data-stage", String(stage));
+        body.setAttribute("data-theme", S ? S.theme : "");
+        var t = S && S.cars[S.targets[qIndex]];
+        body.setAttribute("data-target", t && scene !== "clear" ? t.id : "");
+        body.setAttribute("data-found", String(foundTotal));
+        body.setAttribute("data-hint", hintOn ? "on" : "off");
+        body.setAttribute("data-record", mode && foundTotal > bestAtStart ? "new" : "none");
+      }
+      function later(fn, ms) {
+        var id = setTimeout(function () {
+          var i = timers.indexOf(id);
+          if (i >= 0) timers.splice(i, 1);
+          fn();
+        }, ms);
+        timers.push(id);
+        return id;
+      }
+      function clearTimers() {
+        timers.forEach(clearTimeout);
+        timers = [];
+        stopHintTimer();
+      }
+
+      // ===== ヒントのタイマー（画面には時間を出さない） =====
+      function stopHintTimer() {
+        if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+      }
+      function startHintTimer(ms) {
+        stopHintTimer();
+        hintLeft = ms;
+        hintStartedAt = performance.now();
+        hintTimer = setTimeout(function () { hintTimer = null; showHint(); }, ms);
+      }
+      function pauseHintTimer() {
+        if (hintTimer) {
+          hintLeft = Math.max(0, hintLeft - (performance.now() - hintStartedAt));
+          stopHintTimer();
+        }
+      }
+      function showHint() {
+        if (scene !== "play" || hintOn) return;
+        hintOn = true;
+        if (glowEl) glowEl.classList.add("on");
+        setData();
+      }
+
+      // =====================================================
+      // 画面の組み立て
+      // =====================================================
+      function updateHud(bump) {
+        countNum.textContent = String(foundTotal);
+        countBest.textContent = best[mode] > 0 ? "べすと " + best[mode] : "";
+        if (bump) {
+          countNum.classList.remove("bump");
+          void countNum.offsetWidth;
+          countNum.classList.add("bump");
+        }
+      }
+
+      function fitTask() {
+        var box = taskSpan.parentNode;
+        var max = taskEl.classList.contains("word") ? 30 : 22, min = 14;
+        taskSpan.style.whiteSpace = "nowrap";
+        var size = max;
+        taskSpan.style.fontSize = size + "px";
+        while (size > min && taskSpan.scrollWidth > box.clientWidth + 1) {
+          size -= 1;
+          taskSpan.style.fontSize = size + "px";
+        }
+        if (taskSpan.scrollWidth > box.clientWidth + 1) {
+          taskSpan.style.whiteSpace = "normal";     // 下限でも入らない長い名前は、2行にする
+        }
+      }
+
+      function renderTask() {
+        var c = S.cars[S.targets[qIndex]];
+        miniEl.innerHTML = "";
+        if (mode === "picture") {
+          taskEl.classList.remove("word");
+          var h = K.cars.create(c.id);
+          var sc = Math.min(56 / h.width, 40 / 220);
+          h.el.style.transform = "scale(" + sc + ")";
+          miniEl.appendChild(h.el);
+          taskSpan.textContent = c.name + "は どーこだ？";
+        } else {
+          taskEl.classList.add("word");
+          taskSpan.textContent = c.name;
+        }
+        fitTask();
+      }
+
+      // 場面の車・おおい・飾りを描く
+      function renderStage() {
+        sceneEl.innerHTML = "";
+        carEls = {};
+        glowEl = null;
+        setBackground(S.theme, S.layout);
+        var frag = document.createDocumentFragment();
+        S.decors.forEach(function (d) {
+          var el = document.createElement("div");
+          el.className = "decor";
+          el.style.cssText = "left:" + d.x + "px;top:" + d.y + "px;width:" + d.w + "px;height:" + d.h + "px";
+          el.innerHTML = coverSVG(S.theme, "down", d.variant, d.w, d.h);
+          frag.appendChild(el);
+        });
+        S.cars.forEach(function (c) {
+          if (c.found) return;
+          var el = document.createElement("div");
+          el.className = "car";
+          el.style.cssText = "left:" + c.x + "px;top:" + c.y + "px;width:" + c.w + "px;height:" + c.h + "px";
+          var hop = document.createElement("div");
+          hop.className = "kuruma-hop";
+          var handle = K.cars.create(c.id);
+          handle.el.style.transform = "translate(" + c.ox + "px," + c.oy + "px) scale(" + c.s + ")";
+          hop.appendChild(handle.el);
+          el.appendChild(hop);
+          frag.appendChild(el);
+          carEls[c.idx] = { el: el, handle: handle };
+          if (c.cover) {
+            var r = c.cover.rect;
+            var cv = document.createElement("div");
+            cv.className = "cover" + (c.cover.kind === "side" && c.cover.side === "right" ? " flip" : "");
+            cv.style.cssText = "left:" + r.x + "px;top:" + r.y + "px;width:" + r.w + "px;height:" + r.h + "px";
+            cv.innerHTML = coverSVG(S.theme, c.cover.kind, c.cover.variant, r.w, r.h);
+            frag.appendChild(cv);
+          }
+        });
+        glowEl = document.createElement("div");
+        glowEl.className = "glow";
+        frag.appendChild(glowEl);
+        sceneEl.appendChild(frag);
+        placeGlow();
+      }
+      // ヒントの光を、いまのお題の車の見えている部分のまわりに置く
+      function placeGlow() {
+        if (!glowEl || !S) return;
+        var c = S.cars[S.targets[qIndex]];
+        if (!c || c.found) { glowEl.style.display = "none"; return; }
+        var v = c.visibleRect;
+        glowEl.style.display = "";
+        glowEl.style.cssText += ";left:" + (v.x - 8) + "px;top:" + (v.y - 8) + "px;width:" + (v.w + 16) + "px;height:" + (v.h + 16) + "px";
+        glowEl.classList.toggle("on", hintOn);
+      }
+
+      // =====================================================
+      // 流れ
+      // =====================================================
+      function showTitle() {
+        clearTimers();
+        clearPending = false;
+        S = null; mode = ""; stage = 0; foundTotal = 0; hintOn = false; qIndex = 0;
+        sceneEl.innerHTML = "";
+        carEls = {}; glowEl = null;
+        setBackground("town", null);
+        byId("bestPicture").textContent = best.picture > 0 ? "べすと " + best.picture + "だい" : "";
+        byId("bestWord").textContent = best.word > 0 ? "べすと " + best.word + "だい" : "";
+        eraseBtn.classList.toggle("on", best.picture > 0 || best.word > 0);
+        setScene("title");
+        setData();
+      }
+
+      function startMode(m) {
+        playButton();
+        K.bgm.start();
+        erasePress.cancel();
+        mode = m;
+        stage = 0;
+        foundTotal = 0;
+        bestAtStart = best[m];
+        prevIds = [];
+        nextStage();
+      }
+      var prevIds = [];
+      function nextStage() {
+        clearTimers();
+        clearPending = false;
+        stage += 1;
+        var theme = THEMES[(stage - 1) % THEMES.length];
+        S = buildStage(stage, mode, theme, { w: window.innerWidth, h: window.innerHeight }, Math.random, prevIds);
+        prevIds = S.cars.map(function (c) { return c.id; });
+        qIndex = 0;
+        hintOn = false;
+        renderStage();
+        setScene("play");
+        guardUntil = performance.now() + START_GUARD;
+        startQuestion();
+      }
+      function startQuestion() {
+        wrong = 0;
+        hintOn = false;
+        renderTask();
+        placeGlow();
+        updateHud(false);
+        setData();
+        startHintTimer(HINT_MS);
+      }
+
+      function onFound(c) {
+        // 同じ名前の別の車を見つけたときは、見つけた車をいまのお題にして、既発見車が次のお題にならないようにする
+        if (S.targets[qIndex] !== c.idx) {
+          var j = S.targets.indexOf(c.idx, qIndex + 1);
+          if (j >= 0) S.targets[j] = S.targets[qIndex];
+          S.targets[qIndex] = c.idx;
+          S.comp.targets = S.targets.slice();
+        }
+        var cc = S.comp.cars[c.idx];
+        cc.found = true;
+        c.found = true;
+        foundTotal += 1;
+        if (foundTotal > best[mode]) { best[mode] = foundTotal; saveBest(); }
+        stopHintTimer();
+        hintOn = false;
+        if (glowEl) glowEl.classList.remove("on");
+        setScene("found");
+        updateHud(true);
+        setData();
+        var ce = carEls[c.idx];
+        K.sound.playCorrect();
+        later(function () { if (ce) ce.handle.sound(); }, 220);
+        if (ce) {
+          ce.el.classList.add("front");
+          ce.handle.work();
+        }
+        K.stage.confetti();
+        later(function () {      // 右へ走り出る
+          if (!ce) return;
+          ce.el.classList.add("moving", "run");
+          ce.el.style.transform = "translateX(" + Math.round(window.innerWidth - c.x + 60) + "px)";
+        }, 450);
+        later(finishFound, FOUND_TIME);
+      }
+      // 見つけた演出を終わらせて、次のお題かクリアへ進む
+      function finishFound() {
+        if (scene !== "found") return;
+        timers.forEach(clearTimeout);
+        timers = [];
+        var found = S.cars.filter(function (c) { return c.found; });
+        found.forEach(function (c) {
+          var ce = carEls[c.idx];
+          if (ce && ce.el.parentNode) ce.el.parentNode.removeChild(ce.el);
+          delete carEls[c.idx];
+        });
+        if (qIndex + 1 < S.targets.length) {
+          qIndex += 1;
+          setScene("play");
+          startQuestion();
+        } else {
+          showClear();
+        }
+      }
+
+      var clearPending = false;     // 画面が隠れている間にクリアになったとき、音とガードを戻ってからにする
+      function showClear() {
+        clearTimers();
+        setScene("clear");
+        byId("c2").textContent = "いま " + foundTotal + "だい みつけた！";
+        byId("c3").textContent = "べすと " + best[mode] + "だい";
+        nextBtn.classList.add("wait");
+        if (document.hidden) {
+          clearPending = true;
+          clearReadyAt = Infinity;
+        } else {
+          startClearGuard();
+        }
+        setData();
+      }
+      function startClearGuard() {
+        clearPending = false;
+        playClear();
+        clearReadyAt = performance.now() + CLEAR_GUARD;
+        later(function () { nextBtn.classList.remove("wait"); }, CLEAR_GUARD);
+      }
+      function goNext() {
+        if (scene !== "clear" || performance.now() < clearReadyAt) return;
+        playButton();
+        K.bgm.start();
+        nextStage();
+      }
+
+      function pauseGame() {
+        if (scene === "found") finishFound();
+        if (scene !== "play") return;
+        pauseHintTimer();
+        setScene("pause");
+        setData();
+      }
+      function resumeGame() {
+        if (scene !== "pause" || performance.now() < resumeAt) return;
+        K.bgm.start();
+        setScene("play");
+        if (!hintOn) startHintTimer(hintLeft);
+        setData();
+      }
+
+      function onCarTap(x, y) {
+        if (scene !== "play" || performance.now() < guardUntil) return;
+        var c = hitTest(S.cars, x, y);
+        if (!c) return;                      // 背景やおおいだけをさわっても、何も起きない
+        var target = S.cars[S.targets[qIndex]];
+        if (isMatch(c, target)) {
+          onFound(c);
+        } else {
+          K.sound.playPoyon();
+          var ce = carEls[c.idx];
+          if (ce) {
+            ce.el.classList.remove("wob");
+            void ce.el.offsetWidth;
+            ce.el.classList.add("wob");
+          }
+          wrong += 1;
+          if (wrong >= HINT_MISS) showHint();
+        }
+      }
+
+      // 画面の大きさが変わったとき：車・おおい・進み具合は保ち、置き直す
+      function relayout() {
+        if (!S) return;
+        if (scene === "found") finishFound();
+        if (!S) return;
+        var comp = S.comp;
+        S = place(comp, { w: window.innerWidth, h: window.innerHeight }, makeRng(comp.seed));
+        renderStage();
+        if (scene === "clear") return;
+        renderTask();
+        placeGlow();
+      }
+
+      // =====================================================
+      // さわる・キーボード・画面が隠れたとき
+      // =====================================================
+      K.touch.onTap(function (e) {
+        K.sound.prepare();
+        var t = e.target;
+        if (t && t.closest && t.closest("#eraseBtn")) return;
+        if (scene === "title") {
+          var b = t && t.closest && t.closest(".mode");   // body にも data-mode があるので、ボタンの class で探す
+          if (b) startMode(b.getAttribute("data-mode"));
+          return;
+        }
+        if (t && t.closest && t.closest("#modeBtn")) {
+          playButton();
+          showTitle();
+          return;
+        }
+        if (scene === "play") onCarTap(e.clientX, e.clientY);
+        else if (scene === "pause") resumeGame();
+        else if (scene === "clear") { if (t && t.closest && t.closest("#nextBtn")) goNext(); }
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        var k = e.key;
+        var go = k === " " || k === "Enter" || k === "Spacebar";
+        var one = k === "1" || k === "ArrowLeft", two = k === "2" || k === "ArrowRight";
+        if (scene === "title") { if (!one && !two) return; }
+        else if (scene === "clear" || scene === "pause") { if (!go) return; }
+        else return;
+        e.preventDefault();
+        if (e.repeat) return;
+        K.sound.prepare();
+        if (scene === "title") { startMode(one ? "picture" : "word"); }
+        else if (scene === "clear") goNext();
+        else resumeGame();
+      });
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) { pauseGame(); erasePress.cancel(); }
+        else {
+          resumeAt = performance.now() + RESUME_GUARD;
+          if (clearPending && scene === "clear") startClearGuard();   // 隠れている間にクリアになったとき
+        }
+      });
+      window.addEventListener("pagehide", function () { pauseGame(); erasePress.cancel(); });
+      window.addEventListener("pageshow", function () {
+        resumeAt = performance.now() + RESUME_GUARD;
+        if (clearPending && scene === "clear" && !document.hidden) startClearGuard();
+      });
+
+      K.touch.onViewportChange(function () {
+        var w = window.innerWidth, h = window.innerHeight;
+        if (w === lastW && h === lastH) return;     // 本当に変わったときだけ計算し直す
+        lastW = w; lastH = h;
+        if (S) relayout(); else setBackground("town", null);
+        if (S && scene !== "clear") fitTask();
+      });
+
+      var erasePress = K.touch.longPress(eraseBtn, function () {
+        best.picture = 0; best.word = 0;
+        saveBest();
+        showTitle();
+      });
+      K.touch.setupMuteButton(muteBtn);
+      K.touch.setupHomeButton(homeBtn, HOME_URL);
+
+      // テスト用：計算を画面から切りはなして呼べるようにする
+      window.hide15 = {
+        layout: layout,
+        buildStage: buildStage,
+        hitTest: hitTest,
+        isMatch: isMatch,
+        state: function () { return { scene: scene, mode: mode, stage: stage, found: foundTotal, hint: hintOn, stageData: S }; }
+      };
+
+      lastW = window.innerWidth; lastH = window.innerHeight;
+      loadBest();
+      showTitle();
+    })();
+  </script>
+</body>
+</html>
