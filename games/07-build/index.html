@@ -473,11 +473,12 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは画面の px）
       // =====================================================
-      // 図鑑の全部の くるま（30台）。ピースの表は、下の CARS
+      // 図鑑の全部の くるま（32台）。ピースの表は、下の CARS
       var CAR_IDS = ["dump", "mixer", "garbage", "tanker", "fire", "bulldozer",
                      "crane", "police", "shovel", "taxi", "sports", "roller", "tow", "grader", "loader", "forklift",
                      "wingtruck", "carrier", "tractor", "bus", "mail", "ambulance", "shirobai", "doubledecker",
-                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver",
+                     "roadpatrol", "offroad"];
 
       // くるまの枠（図鑑の絵が入る大きさ）と、測った範囲のまわりに足す余白
       var FRAME_W = 310;
@@ -537,7 +538,7 @@
       var ZOOM_TARGET = 44;      // 拡大したとき、余白こみの長い辺が これくらいに見える
       var ZOOM_MAX = 2;          // 拡大の上限（台ごとに、表で もっと小さく決めてもよい）
 
-      // 30台の表（図鑑の全部）。くるまごとに、ピースを「ふやす順」に並べる（上から、そのくるまのピース数まで使う）。
+      // 32台の表（図鑑の全部）。くるまごとに、ピースを「ふやす順」に並べる（上から、そのくるまのピース数まで使う）。
       //   kind … ピースの種類。同じ種類の はめる場所にだけ はまる（タイヤは半径ごとに別の種類）
       //   parts … 運ぶ絵に出す data-part（1つ目が、くるまの上の「はめる場所」になる。2つ目からは、はめる場所では かくす）。
       //           同じ名前が2つ以上あるときは「名前#番号」（図鑑の絵の中での並び順の番号。0 から）
@@ -582,7 +583,9 @@
         backhoe:   [pc("digarm", ["digarm"]), pc("bucket", ["bucket"]), cabL(), tr(0, 32)],   // 後ろのランプは運転席の上
         snowplow:  [pc("blower", ["blower"], ["snow"]), pc("cab", ["cab"]), tr(1, 28), tr(0, 28)],
         kinderbus: [pc("door", ["door"]), tr(1, 22), tr(0, 22)],
-        paver:     [pc("hopper", ["hopper"]), pc("screed", ["screed"]), pc("cab", ["cab"]), pc("track", ["track"])]
+        paver:     [pc("hopper", ["hopper"]), pc("screed", ["screed"]), pc("cab", ["cab"]), pc("track", ["track"])],
+        roadpatrol: [pc("sign", ["sign"]), pc("lamp", ["lamp"], ["glow"], true), tr(1, 23), tr(0, 23)],
+        offroad:   [pc("rack", ["rack"], [], true), tr(1, 36), tr(0, 36)]   // 予備のタイヤはピースにしない（本物のタイヤの場所へ運んでしまうため）
       };
 
       // =====================================================
@@ -676,7 +679,7 @@
       // =====================================================
       // 出題器：1台ぶんの くるまとピースの並びを決める
       //   createFactory(rand).next() が { car: 図鑑の名前, pieces: [{ kind, parts, withParts, index }] } を返す。
-      //   1台目はダンプカー（荷台 → うんてんせき の順）。2台目からは30台を袋から出す。
+      //   1台目はダンプカー（荷台 → うんてんせき の順）。2台目からは32台を袋から出す。
       //   同じくるまは続けて出さない（袋の外から出した1台目の次だけ、nextCar で よける）。
       //   ピースの数は 1台目 2つ、2・3台目 3つ、4台目から 4つ（表で最大が3つの台は、3つまで）。
       //   2台目からは、ピースの並びを まぜる（トレーの形に当てはめるのは、並べ方の側）。
