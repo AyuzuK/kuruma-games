@@ -3,8 +3,9 @@
    くるまごとに、次のことを書いておく。
      id      … 図鑑の名前（mixer など）
      name    … ひらがなの名前
-     color   … 主な色の組（orange・blue・yellow・green・red・white・silver・purple・pink・rainbow・sky・lime・brown など）。
-               sky（水色）と lime（きみどり）は、図鑑のアップデート2で足した組。brown（茶）は、アップデート3で足した組
+     color   … 主な色の組（orange・blue・yellow・green・red・white・silver・purple・pink・rainbow・sky・lime・brown・teal など）。
+               sky（水色）と lime（きみどり）は、図鑑のアップデート2で足した組。brown（茶）は、アップデート3で足した組。
+               teal（青みどり）は、アップデート4で足した組
                A の登場順で、となり合うくるまの色がかぶらないようにするために使う
      width   … 絵の横幅（縦はどのくるまも 220。タイヤ・キャタピラの下は y 215）
      tip     … 指マークの指先を置く場所（絵の中の x, y）
@@ -181,6 +182,7 @@
   var LIME   = { main: "#9ccc3c", light: "#bde07a", shade: "#7aa82a" };   // カーキャリアー
   var SOFT_RED = { main: "#ec6a5e", light: "#f4928a", shade: "#cc4e43" }; // ゆうびんしゃ（ほかの赤の台より明るいやさしい赤）
   var BROWN  = { main: "#b57644", light: "#cf9468", shade: "#925a32" };   // きっちんかー
+  var TEAL   = { main: "#2f9d95", light: "#5cc2b8", shade: "#1f7a74" };   // おふろーどかー
 
   // =====================================================
   // 図鑑
@@ -188,7 +190,7 @@
   var defs = {};
   var ids = [];
 
-  // くるまを図鑑に足す（いまは30台。ゲームでの順番は、ゲームの側で決める）
+  // くるまを図鑑に足す（いまは32台。ゲームでの順番は、ゲームの側で決める）
   function add(def) {
     if (!defs[def.id]) ids.push(def.id);
     defs[def.id] = def;
@@ -3241,6 +3243,197 @@
       S.rumble(ctx, 84, 82, t, 0.75, 0.41, 900, 5, 0.3, 0.7);      // ゴゴゴ
       S.glide(ctx, "triangle", [310, 290], t, 0.75, 0.12, 1500, 0.1, 0.75);   // 機械のうなり（小さく、ずっと）
       S.noise(ctx, t + 0.34, 0.4, 0.115, 1500, 0.6);               // サーッ
+    }
+  });
+
+  // =====================================================
+  // 31. どうろぱとろーるかー（roadpatrol、横 290）
+  //    黄色の、荷室が長いワゴン型。屋根のうしろに支柱2本の大きな無地の表示板、前に黄色い灯り（濃い灰の台）。
+  //    うしろの車体の外のラックに、先の丸いオレンジの三角コーン1つ。人・文字・マークは描かない
+  //    表示板の支柱は、車体より先に描く（下のはしは屋根の内がわにかくれる）
+  //    仕事：灯りがゆっくり明るくなって戻り、表示板が 10px すーっと上がって戻る。点滅しない
+  //    枠の中の計算（線の太さ 3 の半分 1.5 もふくむ。x 5〜285、y 16〜215）
+  //      左のはし：ラック x 8 → 6.5。右のはし：前のバンパー x 283 → 284.5
+  //      上のはし：表示板 y 52 → 50.5、上がったとき y 42 → 40.5。光の輪 y 64
+  //      下のはし：タイヤ y 215
+  //      支柱：下のはし y 114（屋根 y 100 の 14px 内がわ）。10px 上がっても y 104 で、屋根から離れない
+  // =====================================================
+  var PATROL_BODY = "M 40 185 L 40 112 Q 40 100 54 100 L 168 100 Q 178 100 186 108 L 214 138 L 256 146 " +
+    "Q 278 150 278 168 L 278 185 Q 278 195 268 195 L 50 195 Q 40 195 40 185 Z";
+  add({
+    id: "roadpatrol",
+    name: "どうろぱとろーるかー",
+    color: "yellow",
+    width: 290,
+    tip: { x: 112, y: 52 },   // 表示板の上（横幅の 39%）
+    workTime: 700,
+    lamp: true,
+    draw: function () {
+      var y = YELLOW;
+      return shadow(145, 135) +
+        part("sign",
+          '<g class="rp-sign">' +
+            '<rect x="72" y="88" width="10" height="26" rx="3" fill="#8a8f96"/>' +
+            '<rect x="114" y="88" width="10" height="26" rx="3" fill="#8a8f96"/>' +
+            '<rect x="58" y="52" width="80" height="40" rx="7" fill="#6e737a"/>' +
+            '<rect x="65" y="59" width="66" height="26" rx="3" fill="#fff6dc" stroke-width="2"/>' +
+          '</g>') +
+        part("body",
+          // うしろのラックと、ななめの支え（右のはしは、本体のうしろにかくれる）
+          '<path d="M 16 155 L 46 178" fill="none" stroke-width="10"/>' +
+          '<path d="M 16 155 L 46 178" fill="none" stroke="#8a8f96" stroke-width="5"/>' +
+          '<rect x="8" y="150" width="42" height="9" rx="3" fill="#6e737a"/>' +
+          '<path d="' + PATROL_BODY + '" fill="' + y.main + '" stroke="none"/>' +
+          '<path d="M 52 104 L 164 104" fill="none" stroke="' + y.light + '" stroke-width="4"/>' +
+          '<path d="M 218 143 L 254 150" fill="none" stroke="' + y.light + '" stroke-width="4"/>' +
+          '<rect x="44" y="183" width="230" height="8" rx="4" fill="' + y.shade + '" stroke="none"/>' +
+          '<path d="' + PATROL_BODY + '" fill="none"/>' +
+          // ドアのさかい目と取っ手
+          '<path d="M 94 140 L 94 184 M 138 104 L 138 188 M 194 140 L 194 170" fill="none" stroke-width="1.5"/>' +
+          '<rect x="102" y="145" width="12" height="4" rx="2" fill="' + LINE + '" stroke="none"/>' +
+          '<rect x="148" y="145" width="12" height="4" rx="2" fill="' + LINE + '" stroke="none"/>' +
+          // うしろと前のバンパー
+          '<rect x="36" y="179" width="18" height="13" rx="5" fill="#6e737a"/>' +
+          '<rect x="264" y="179" width="19" height="13" rx="5" fill="#6e737a"/>') +
+        part("window",
+          '<path d="M 50 136 L 50 114 Q 50 109 56 109 L 90 109 L 90 136 Z" fill="#bfe4f5" stroke-width="2.5"/>' +
+          '<rect x="98" y="109" width="36" height="27" rx="2" fill="#bfe4f5" stroke-width="2.5"/>' +
+          '<path d="M 143 109 L 167 109 Q 173 109 177 113 L 201 136 L 143 136 Z" fill="#bfe4f5" stroke-width="2.5"/>' +
+          '<g fill="none" stroke="#ffffff" stroke-width="4" opacity="0.7">' +
+            '<path d="M 59 132 L 70 113"/><path d="M 106 132 L 117 113"/><path d="M 152 132 L 163 113"/>' +
+          '</g>') +
+        // 三角コーン（先は丸く。台をふくめた高さ 40）
+        part("cone",
+          '<path d="M 14 145 L 21 117 Q 22 111 25 111 Q 28 111 29 117 L 36 145 Z" fill="' + ORANGE.main + '"/>' +
+          '<path d="M 20 134 L 23 120" fill="none" stroke="' + ORANGE.light + '" stroke-width="3"/>' +
+          '<rect x="10" y="144" width="29" height="7" rx="3" fill="' + ORANGE.shade + '"/>') +
+        // 黄色い光の輪（x 139〜179、y 64〜108。表示板には かけない）。今の glowPart は赤いので、ここで描く
+        '<g data-part="glow">' +
+          '<ellipse cx="159" cy="86" rx="20" ry="22" fill="#fff3c4" opacity="0.45"/>' +
+          '<ellipse cx="159" cy="86" rx="14" ry="15" fill="#ffe066" opacity="0.45"/>' +
+        '</g>' +
+        // 灯り：濃い灰の台の上の黄色い横長。.lit が光る
+        part("lamp",
+          '<rect x="144" y="92" width="30" height="10" rx="3" fill="#5f646b"/>' +
+          '<path d="M 147 93 L 147 87 Q 147 79 159 79 Q 171 79 171 87 L 171 93 Z" fill="#f5b81f"/>' +
+          '<path class="lit" d="M 150 91 L 150 87 Q 150 82 159 82 Q 168 82 168 87 L 168 91 Z" fill="#fffbe0" stroke="none"/>') +
+        lights(269, 162, 42, 156) +
+        tire(68, 23) + tire(222, 23);
+    },
+    css:
+      ".kc-roadpatrol.kw-on .rp-sign { animation: kuruma-roadpatrol-sign 0.7s ease-in-out; }\n" +
+      "@keyframes kuruma-roadpatrol-sign { 0% { transform: translateY(0); } 35%, 65% { transform: translateY(-10px); }" +
+      " 100% { transform: translateY(0); } }\n",
+    // 「ブーン・ウィッ・ホワン」：静かなエンジン（rumble 95→90Hz）に、表示板の短いモーター音（240→310Hz）、
+    //   あとから やわらかい低めの合図音（sine 520→480Hz）。0.75秒
+    //   聞きくらべのページの基準に入るように合わせた大きさ
+    sound: function () {
+      var S = Kuruma.sound;
+      if (!S) return;
+      var ctx = S.beginSound(0.75, false);
+      if (!ctx) return;
+      var t = ctx.currentTime;
+      S.rumble(ctx, 95, 90, t, 0.75, 0.37, 850, 5, 0.08, 0.7);                 // ブーン
+      S.glide(ctx, "triangle", [240, 310], t + 0.12, 0.22, 0.12, 1500, 0.05, 0.7);   // ウィッ
+      S.glide(ctx, "sine", [520, 480], t + 0.42, 0.3, 0.15, 1400, 0.05, 0.6);        // ホワン
+    }
+  });
+
+  // =====================================================
+  // 32. おふろーどかー（offroad、横 280）
+  //    角ばった背の高い車体（青みどり）、大きなでこぼこタイヤ2つ、屋根のキャリア、うしろの予備のタイヤ。
+  //    タイヤのあいだに下フレームとバネ。前の面の格子や丸い目のようなライトは描かない
+  //    仕事：車体まわり（.or-bounce）が、タイヤとフレームの上で上下にゆれる（0 → +6 → −10 → +3 → 0）
+  //    枠の中の計算（線の太さもふくむ。x 5〜275、y 16〜215）
+  //      左のはし：予備のタイヤ x 16 → 14.5。右のはし：前のバンパー x 268 → 269.5
+  //      上のはし：キャリア y 50 → 48.5、上がったとき y 40 → 38.5。下のはし：タイヤ y 215
+  //      フェンダーの下のはし y 135：6px 沈んでも 141（線をふくめて 142.5）で、タイヤの上のはし y 143 に当たらない
+  //      バネと支え：上のはし y 119（車体の下のはし y 135 の 16px 内がわ）。10px 上がっても車体の下は y 125 で、離れない
+  // =====================================================
+  var OFFROAD_BODY = "M 36 125 L 36 78 Q 36 68 46 68 L 170 68 Q 179 68 182 76 L 193 103 L 247 105 " +
+    "Q 258 106 258 116 L 258 125 Q 258 135 248 135 L 46 135 Q 36 135 36 125 Z";
+  // ゆれる部品：中の .or-bounce を、どれも同じ時間で動かす
+  function offroadBounce(name, inner) {
+    return part(name, '<g class="or-bounce">' + inner + '</g>');
+  }
+  // 支えの柱と、バネ（太い線のジグザグ）。x はまん中
+  function offroadSpring(x) {
+    var d = "M " + x + " 122 L " + (x + 8) + " 128 L " + (x - 8) + " 136 L " + (x + 8) + " 144 L " +
+      (x - 8) + " 152 L " + (x + 8) + " 160 L " + x + " 166";
+    return '<rect x="' + (x - 4) + '" y="119" width="8" height="50" rx="3" fill="#8a8f96"/>' +
+      '<path d="' + d + '" fill="none" stroke-width="8"/>' +
+      '<path d="' + d + '" fill="none" stroke="#c8ccd0" stroke-width="4"/>';
+  }
+  // フェンダー（タイヤの上の、角の丸い屋根の形）。x は、タイヤのまん中
+  function offroadFender(x) {
+    return '<path d="M ' + (x - 35) + ' 135 Q ' + (x - 33) + ' 119 ' + (x - 18) + ' 119 L ' + (x + 18) + ' 119 ' +
+      'Q ' + (x + 33) + ' 119 ' + (x + 35) + ' 135 L ' + (x + 25) + ' 135 Q ' + (x + 23) + ' 129 ' + (x + 15) + ' 129 ' +
+      'L ' + (x - 15) + ' 129 Q ' + (x - 23) + ' 129 ' + (x - 25) + ' 135 Z" fill="#6e737a"/>';
+  }
+  add({
+    id: "offroad",
+    name: "おふろーどかー",
+    color: "teal",
+    width: 280,
+    tip: { x: 120, y: 48 },   // キャリアの上（横幅の 43%）
+    workTime: 700,
+    draw: function () {
+      var c = TEAL;
+      return shadow(142, 122) +
+        // 下フレームとバネ（動かない）。車体とタイヤより先に描く
+        part("frame",
+          offroadSpring(114) + offroadSpring(170) +
+          '<rect x="72" y="164" width="140" height="15" rx="6" fill="#6e737a"/>' +
+          '<path d="M 104 175 L 180 175" fill="none" stroke="#54585e" stroke-width="4"/>') +
+        // 屋根のキャリアと、うしろの予備のタイヤ（車体より先に描いて、つけ根をかくす）
+        offroadBounce("rack",
+          '<rect x="54" y="56" width="9" height="24" rx="3" fill="#8a8f96"/>' +
+          '<rect x="105" y="56" width="9" height="24" rx="3" fill="#8a8f96"/>' +
+          '<rect x="156" y="56" width="9" height="24" rx="3" fill="#8a8f96"/>' +
+          '<rect x="46" y="50" width="128" height="10" rx="5" fill="#8a8f96"/>') +
+        offroadBounce("spare",
+          '<rect x="16" y="72" width="28" height="56" rx="11" fill="#4a4a4a"/>' +
+          '<path d="M 18 87 L 34 87 M 18 100 L 34 100 M 18 113 L 34 113" fill="none" stroke="#333333" stroke-width="5"/>') +
+        offroadBounce("body",
+          '<path d="' + OFFROAD_BODY + '" fill="' + c.main + '" stroke="none"/>' +
+          '<path d="M 48 72 L 168 72" fill="none" stroke="' + c.light + '" stroke-width="4"/>' +
+          '<path d="M 196 109 L 244 110" fill="none" stroke="' + c.light + '" stroke-width="4"/>' +
+          '<rect x="40" y="122" width="214" height="9" rx="4" fill="' + c.shade + '" stroke="none"/>' +
+          '<path d="' + OFFROAD_BODY + '" fill="none"/>' +
+          '<path d="M 97 74 L 97 130 M 145 74 L 145 130" fill="none" stroke-width="1.5"/>' +
+          '<rect x="104" y="110" width="13" height="4" rx="2" fill="' + LINE + '" stroke="none"/>' +
+          offroadFender(72) + offroadFender(212) +
+          // うしろと前のバンパー
+          '<rect x="30" y="121" width="16" height="14" rx="5" fill="#6e737a"/>' +
+          '<rect x="250" y="121" width="18" height="14" rx="5" fill="#6e737a"/>') +
+        offroadBounce("window",
+          '<rect x="46" y="77" width="44" height="27" rx="4" fill="#bfe4f5" stroke-width="2.5"/>' +
+          '<rect x="103" y="77" width="36" height="27" rx="4" fill="#bfe4f5" stroke-width="2.5"/>' +
+          '<path d="M 151 77 L 169 77 Q 173 77 175 81 L 184 104 L 151 104 Z" fill="#bfe4f5" stroke-width="2.5"/>' +
+          '<g fill="none" stroke="#ffffff" stroke-width="4" opacity="0.7">' +
+            '<path d="M 56 100 L 68 81"/><path d="M 111 100 L 123 81"/><path d="M 156 100 L 165 83"/>' +
+          '</g>') +
+        offroadBounce("light",
+          '<rect x="249" y="108" width="8" height="10" rx="3" fill="#fff3c4" stroke-width="2"/>' +
+          '<rect x="38" y="108" width="6" height="10" rx="2" fill="#e86a5a" stroke-width="2"/>') +
+        tractorTire(72, 179, 36, 8, 10, 18) + tractorTire(212, 179, 36, 8, 10, 18);
+    },
+    css:
+      ".kc-offroad.kw-on .or-bounce { animation: kuruma-offroad-bounce 0.7s ease-in-out; }\n" +
+      "@keyframes kuruma-offroad-bounce { 0% { transform: translateY(0); } 20% { transform: translateY(6px); }" +
+      " 50% { transform: translateY(-10px); } 75% { transform: translateY(3px); } 100% { transform: translateY(0); } }\n",
+    // 「ブロン・ボヨン」：力強い低めのエンジン（rumble 76→92→82Hz、1秒に14回ゆれ）のあとに、
+    //   低いまるい弾む音（sine 150→220→135Hz）。0.75秒
+    //   聞きくらべのページの基準に入るように合わせた大きさ
+    sound: function () {
+      var S = Kuruma.sound;
+      if (!S) return;
+      var ctx = S.beginSound(0.75, false);
+      if (!ctx) return;
+      var t = ctx.currentTime;
+      S.rumble(ctx, 76, 92, t, 0.36, 0.475, 900, 14, 0.3, 0.8);          // ブロ
+      S.rumble(ctx, 92, 82, t + 0.3, 0.3, 0.43, 900, 14, 0.3, 0.5);      // ン
+      S.glide(ctx, "sine", [150, 220, 135], t + 0.47, 0.28, 0.32, 0, 0.04, 0.6);   // ボヨン
     }
   });
 
