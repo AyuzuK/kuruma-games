@@ -350,13 +350,14 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります）
       // =====================================================
-      // 図鑑の30台（図鑑の順）。場面の正解になるのは21台。
-      // ほかの9台（ミキサーしゃ・ダンプカー・タンクローリー・トラクター・スポーツカー・ウイングトラック・
-      // カーキャリアー・しろバイ・きっちんかー）は、まちがいの くるまとして出る
+      // 図鑑の32台（図鑑の順）。場面の正解になるのは22台。
+      // ほかの10台（ミキサーしゃ・ダンプカー・タンクローリー・トラクター・スポーツカー・ウイングトラック・
+      // カーキャリアー・しろバイ・きっちんかー・おふろーどかー）は、まちがいの くるまとして出る
       var CAR_IDS = ["mixer", "dump", "bulldozer", "garbage", "shovel", "fire", "ambulance", "crane", "police",
                      "grader", "tanker", "tractor", "taxi", "tow", "sports", "roller", "bus", "doubledecker",
                      "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
-                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver",
+                     "roadpatrol", "offroad"];
 
       // 同じ3択に入れない組み合わせ：図鑑の主な色（color）が同じ2台。図鑑から作る（手で書かない）
       var COLOR_PAIRS = (function () {
@@ -631,7 +632,7 @@
       }
 
       // =====================================================
-      // 場面15こ（SCENES）
+      // 場面16こ（SCENES）
       //   id      … 場面の名前（<body data-case>）
       //   answers … 助けられる くるま（図鑑の名前）。2台より多いときは、1問に1台だけ正解として出す
       //   exclude … その場面の まちがいの くるまに入れない くるま（助けられそうに見えるもの）
@@ -1147,17 +1148,46 @@
         return layers(base, before, "");
       }
 
+      // ----- 16. michi：道に おちた 木の枝（くるまは左 → 枝は右） -----
+      //   こまっているときは、枝が道をふさいで、歩く人が 少し こまった顔。
+      //   助けたあとは、枝がなくなり、コーン（先は丸い）が道のはしに ならんで、にっこり。事故や こわれた物は描かない
+      function drawMichi() {
+        // コーン。(x, by) は下のまん中
+        function cone(x, by) {
+          return '<g ' + LNT + '>' +
+            '<path d="M ' + (x - 11) + ' ' + (by - 5) + ' L ' + (x - 4) + ' ' + (by - 31) + ' Q ' + (x - 3) + ' ' + (by - 36) + ' ' + x + ' ' + (by - 36) +
+            ' Q ' + (x + 3) + ' ' + (by - 36) + ' ' + (x + 4) + ' ' + (by - 31) + ' L ' + (x + 11) + ' ' + (by - 5) + ' Z" fill="#f39a3d"/>' +
+            '<rect x="' + (x - 15) + '" y="' + (by - 6) + '" width="30" height="7" rx="3" fill="#d97a22"/></g>';
+        }
+        var base = sky() + cloud(110, 44, 1.1) + cloud(300, 36, 0.9) + cloud(420, 90, 0.7) + walk() +
+          roundTree(236, 204, 18) + roundTree(452, 204, 24);
+        // おちた枝（太い線と、まるい葉っぱ）と、こまった顔の人
+        var branch = '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M 256 238 Q 310 224 378 230 M 292 230 L 276 208 M 330 227 L 352 204 M 346 229 L 366 242" stroke="' + LN + '" stroke-width="15"/>' +
+          '<path d="M 256 238 Q 310 224 378 230 M 292 230 L 276 208 M 330 227 L 352 204 M 346 229 L 366 242" stroke="#a8703f" stroke-width="10"/></g>' +
+          '<g fill="#5cb85c" ' + LNT + '><circle cx="274" cy="206" r="11"/><circle cx="356" cy="201" r="13"/>' +
+          '<circle cx="340" cy="208" r="9"/><circle cx="378" cy="233" r="12"/><circle cx="369" cy="243" r="8"/></g>';
+        var before = branch +
+          P(412, 244, 1, hBody({ shirt: "#f0807f", pants: "#5b78b8" }) +
+            hArm(-11, -38, -16, -18, "#f0807f") + hArm(11, -38, 16, -18, "#f0807f") + hFace("sad", -2.5));
+        // 枝がなくなって、道の 奥のはしに コーンが ならぶ。人は 両手を上げて にっこり
+        var after = cone(266, 216) + cone(322, 216) + cone(378, 216) + star(294, 172, 8) + star(400, 156, 7) +
+          P(412, 244, 1, hBody({ shirt: "#f0807f", pants: "#5b78b8" }) +
+            hArm(-11, -40, -25, -62, "#f0807f") + hArm(11, -40, 25, -62, "#f0807f") + hFace("happy", -1));
+        return layers(base, before, after);
+      }
+
       var SCENES = [
         { id: "neko",      answers: ["fire"],                  spot: "left",  draw: drawNeko,
           hint: "ねこが きから おりられないみたい",
           exclude: ["crane", "tow", "shovel", "doubledecker", "police", "ambulance", "forklift", "loader", "shirobai",
-                    "lifttruck", "backhoe"] },
+                    "lifttruck", "backhoe", "roadpatrol"] },
         { id: "obaachan",  answers: ["ambulance"],             spot: "left",  draw: drawObaachan,
           hint: "おばあちゃんが ぐあいが わるいみたい",
-          exclude: ["taxi", "bus", "doubledecker", "sports", "police", "fire", "shirobai", "kinderbus"] },
+          exclude: ["taxi", "bus", "doubledecker", "sports", "police", "fire", "shirobai", "kinderbus", "roadpatrol", "offroad"] },
         { id: "koinu",     answers: ["police"],                spot: "left",  draw: drawKoinu,
           hint: "こいぬが まいごみたい",
-          exclude: ["taxi", "bus", "doubledecker", "sports", "ambulance", "fire", "shirobai", "mail", "kinderbus"] },
+          exclude: ["taxi", "bus", "doubledecker", "sports", "ambulance", "fire", "shirobai", "mail", "kinderbus", "roadpatrol", "offroad"] },
         { id: "nimotsu",   answers: ["crane"],                 spot: "left",  draw: drawNimotsu,
           hint: "おおきな にもつを のせたいみたい",
           exclude: ["fire", "tow", "shovel", "forklift", "loader", "lifttruck", "backhoe"] },
@@ -1167,43 +1197,47 @@
         { id: "koshou",    answers: ["tow"],                   spot: "right", draw: drawKoshou,
           hint: "くるまが こわれて うごけないみたい",
           ride: { kind: "tow", draw: towedCar },
-          exclude: ["crane", "dump", "police", "taxi", "carrier", "shirobai", "lifttruck"] },
+          exclude: ["crane", "dump", "police", "taxi", "carrier", "shirobai", "lifttruck", "roadpatrol"] },
         { id: "okyakusan", answers: ["taxi"],                  spot: "left",  draw: drawOkyakusan, cx: 290,
           hint: "おきゃくさんが おうちへ いきたいみたい",
           ride: { kind: "window", people: [{ s: 1.0, o: OKYAKU_LOOK }] },
-          exclude: ["bus", "doubledecker", "police", "ambulance", "sports", "shirobai", "mail", "kinderbus"] },
+          exclude: ["bus", "doubledecker", "police", "ambulance", "sports", "shirobai", "mail", "kinderbus", "roadpatrol", "offroad"] },
         { id: "basutei",   answers: ["bus", "doubledecker"],   spot: "left",  draw: drawBasutei, cx: 185,
           hint: "みんなが のりものを まっているみたい",
           ride: { kind: "window", people: BUS_PPL },
-          exclude: ["taxi", "police", "ambulance", "sports", "shirobai", "kinderbus"] },
+          exclude: ["taxi", "police", "ambulance", "sports", "shirobai", "kinderbus", "roadpatrol", "offroad"] },
         { id: "dekoboko",  answers: ["grader", "roller", "paver"], spot: "left", draw: drawDekoboko,
           hint: "さんりんしゃが はしりにくいみたい",
-          exclude: ["bulldozer", "shovel", "tractor", "loader", "backhoe", "snowplow"] },
+          exclude: ["bulldozer", "shovel", "tractor", "loader", "backhoe", "snowplow", "roadpatrol", "offroad"] },
         { id: "tsuchi",    answers: ["bulldozer", "shovel", "loader", "backhoe"], spot: "left", draw: drawTsuchi,
           hint: "つちの やまで みちが とおれないみたい",
-          exclude: ["dump", "grader", "tractor", "garbage", "roller", "forklift", "snowplow", "paver"] },
+          exclude: ["dump", "grader", "tractor", "garbage", "roller", "forklift", "snowplow", "paver", "roadpatrol", "offroad"] },
         { id: "tana",      answers: ["forklift"],              spot: "left",  draw: drawTana,
           hint: "にもつを たなに のせたいみたい",
           exclude: ["crane", "loader", "shovel", "tow", "wingtruck", "lifttruck", "backhoe"] },
         { id: "tegami",    answers: ["mail"],                  spot: "left",  draw: drawTegami,
           hint: "てがみを とどけたいみたい",
-          exclude: ["taxi", "bus", "doubledecker", "police", "shirobai", "ambulance", "wingtruck", "kitchencar", "kinderbus"] },
+          exclude: ["taxi", "bus", "doubledecker", "police", "shirobai", "ambulance", "wingtruck", "kitchencar", "kinderbus", "roadpatrol", "offroad"] },
         { id: "dentou",    answers: ["lifttruck"],             spot: "left",  draw: drawDentou,
           hint: "たかい でんきを なおしたいみたい",
           exclude: ["fire", "crane", "tow", "forklift", "doubledecker", "shovel", "loader", "backhoe"] },
         { id: "yuki",      answers: ["snowplow"],              spot: "left",  draw: drawYuki,
           hint: "ゆきの やまで とおれないみたい",
-          exclude: ["bulldozer", "shovel", "loader", "backhoe", "grader", "tractor", "dump"] },
+          exclude: ["bulldozer", "shovel", "loader", "backhoe", "grader", "tractor", "dump", "roadpatrol", "offroad"] },
         { id: "youchien",  answers: ["kinderbus"],             spot: "left",  draw: drawYouchien, cx: 150,
           hint: "ようちえんへ いきたいみたい",
           ride: { kind: "window", people: KINDER_PPL },
-          exclude: ["bus", "doubledecker", "taxi", "police", "ambulance", "sports", "shirobai", "mail"] }
+          exclude: ["bus", "doubledecker", "taxi", "police", "ambulance", "sports", "shirobai", "mail", "roadpatrol", "offroad"] },
+        { id: "michi",     answers: ["roadpatrol"],            spot: "left",  draw: drawMichi,
+          hint: "みちに ものが おちているみたい",
+          exclude: ["police", "shirobai", "tow", "crane", "forklift", "loader", "backhoe", "dump", "garbage",
+                    "snowplow", "offroad", "tractor", "lifttruck"] }   // 後の2台も、枝を どかせそうに見えるので 出さない
       ];
       // 3択が作れることの数え（まちがいの2台の組み合わせ ＝ C(選んでよい台, 2) − 色が同じ組の数）。
-      //   選んでよい台 ＝ 30台から、正解・その場面の answers と exclude・正解と同じ色の台を除いた台。
-      //   いちばん少ないのは neko（16台 → 120 − 7 ＝ 113通り）と、tsuchi の ばっくほーろーだー（16台 → 113通り）。
-      //   ほかは、obaachan 193、koinu 174、nimotsu 178、gomi 161、koshou 174、okyakusan 193、basutei 155（どちらのバスも）、
-      //   dekoboko 179（3台とも）、tsuchi の ほかの3台 128、tana 216、tegami 137、dentou 199、yuki 163、youchien 173。
+      //   選んでよい台 ＝ 32台から、正解・その場面の answers と exclude・正解と同じ色の台を除いた台。
+      //   いちばん少ないのは tsuchi の ばっくほーろーだー（16台 → 120 − 7 ＝ 113通り）。
+      //   ほかは、neko 129、obaachan 192、koinu 173、nimotsu 198、gomi 198、koshou 194、okyakusan 192、basutei 154（どちらのバスも）、
+      //   dekoboko 179（3台とも）、tsuchi の ほかの3台 128、tana 259、tegami 137、dentou 240、yuki 163、youchien 192、michi 100。
       //   どの場面も 113通り以上（目安は 20通り以上）。
       //   しろバイ・パトカーが まちがいに出られる場面は 7つ（nimotsu・gomi・dekoboko・tsuchi・tana・dentou・yuki）
       var SCENE_IDS = [];
@@ -1221,7 +1255,7 @@
       // =====================================================
       function createQuiz(rand) {
         rand = typeof rand === "function" ? rand : Math.random;   // 乱数の関数が渡されないときは Math.random
-        var sceneBag = C.bag(SCENE_IDS, rand);       // 15場面を1回ずつ（袋）。同じ場面は続かない
+        var sceneBag = C.bag(SCENE_IDS, rand);       // 16場面を1回ずつ（袋）。同じ場面は続かない
         var answerBags = {};                         // 正解が2台より多い場面は、場面ごとの袋で順番に
         SCENES.forEach(function (s) {
           if (s.answers.length > 1) answerBags[s.id] = C.bag(s.answers, rand);
