@@ -444,11 +444,12 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります）
       // =====================================================
-      // 図鑑の30台（図鑑の順）
+      // 図鑑の32台（図鑑の順）
       var IDS = ["mixer", "dump", "bulldozer", "garbage", "shovel", "fire", "ambulance", "crane", "police",
                  "grader", "tanker", "tractor", "taxi", "tow", "sports", "roller", "bus", "doubledecker",
                  "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
-                 "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
+                 "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver",
+                 "roadpatrol", "offroad"];
 
       // 同じ3択に入れない組み合わせ（かげの形が似ているもの・主な色がかぶるもの）。
       // かげの見くらべページで見くらべて、見分けやすさを確かめてある
@@ -523,7 +524,7 @@
         ["snowplow", "fire"],           // どちらも赤
         ["snowplow", "doubledecker"],   // どちらも赤
         ["snowplow", "mail"],           // どちらも赤
-        ["kinderbus", "wingtruck"],     // どちらもピンク
+        ["kinderbus", "wingtruck"],     // 屋根の平らな大きな箱（色は茶とピンクで別）
         ["paver", "garbage"],           // どちらも緑
         ["paver", "tractor"],           // どちらも緑
         // 形が似ている組（26組）
@@ -552,12 +553,27 @@
         ["paver", "roller"],            // 道路工事のくるま、屋根だけの席
         ["paver", "bulldozer"],         // キャタピラ、前の大きなもの
         ["paver", "dump"],              // 大きな荷の箱
-        ["paver", "forklift"]           // 柱の屋根の席、前後の道具
+        ["paver", "forklift"],          // 柱の屋根の席、前後の道具
+        // ここから、32台にするときに足した12組
+        // 色が同じ：必ず入れる（4組）
+        ["roadpatrol", "bulldozer"],    // どちらも黄色
+        ["roadpatrol", "shovel"],       // どちらも黄色
+        ["roadpatrol", "crane"],        // どちらも黄色
+        ["roadpatrol", "grader"],       // どちらも黄色
+        // 形が似ている組（8組）
+        ["roadpatrol", "police"],       // 乗用車の形、屋根の上のもの
+        ["roadpatrol", "taxi"],         // 乗用車の形、屋根の上のもの
+        ["roadpatrol", "ambulance"],    // 長い車体、タイヤ2つ
+        ["roadpatrol", "offroad"],      // タイヤ2つ、屋根の上の横長のもの
+        ["offroad", "police"],          // タイヤ2つ、屋根の上のもの
+        ["offroad", "taxi"],            // タイヤ2つ、屋根の上のもの
+        ["offroad", "sports"],          // タイヤ2つの乗用車
+        ["offroad", "tractor"]          // 大きなタイヤ、高い車体
       ];
-      // どのくるまも3択が作れることの数え（正解 X の「選べる台」＝ 29台から X の相手を除いた台。
-      //   組み合わせ ＝ C(選べる台, 2) − 選べる台どうしの入れない組の数）。全部で 31 ＋ 25 ＋ 36 ＝ 92組：
-      //   入れない相手がいちばん多いのは ゆうびんしゃの10台（10台以下）。組み合わせがいちばん少ないのも
-      //   ゆうびんしゃで、選べる台 19 → C(19, 2) 171 − 42 ＝ 129通り（20通り以上）。ほかのくるまは もっと多い
+      // どのくるまも3択が作れることの数え（正解 X の「選べる台」＝ 31台から X の相手を除いた台。
+      //   組み合わせ ＝ C(選べる台, 2) − 選べる台どうしの入れない組の数）。全部で 31 ＋ 25 ＋ 36 ＋ 12 ＝ 104組：
+      //   入れない相手がいちばん多いのは ゆうびんしゃの10台（10台以下）。
+      //   ゆうびんしゃは、選べる台 21 → C(21, 2) 210 − 49 ＝ 161通り（20通り以上）
 
       // くるまの枠と、画面の並べ方
       var FRAME_W = 310;         // くるまの枠の横（図鑑でいちばん横が大きいくるま）
