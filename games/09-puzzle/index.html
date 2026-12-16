@@ -398,7 +398,7 @@
       // =====================================================
       // 設定（数字を変えると動きが変わります。時間はミリ秒、大きさは画面の px）
       // =====================================================
-      var CAR_IDS = K.cars.list();   // 図鑑の全部の くるま（30台）
+      var CAR_IDS = K.cars.list();   // 図鑑の全部の くるま（32台）
 
       // 同じ組に入れない組み合わせ（かげの形が似ているもの・主な色がかぶるもの）。
       // 3本目「このくるまなーんだ？」と同じ表
@@ -496,7 +496,21 @@
         ["paver", "roller"],
         ["paver", "bulldozer"],
         ["paver", "dump"],
-        ["paver", "forklift"]
+        ["paver", "forklift"],
+        // 32台にしたときに足した組（色が同じ）
+        ["roadpatrol", "bulldozer"],
+        ["roadpatrol", "shovel"],
+        ["roadpatrol", "crane"],
+        ["roadpatrol", "grader"],
+        // 32台にしたときに足した組（形が似ている）
+        ["roadpatrol", "police"],
+        ["roadpatrol", "taxi"],
+        ["roadpatrol", "ambulance"],
+        ["roadpatrol", "offroad"],
+        ["offroad", "police"],
+        ["offroad", "taxi"],
+        ["offroad", "sports"],
+        ["offroad", "tractor"]
       ];
       // 7組め以降は、似た形の組も少し入れる。上の表のうち、形で見分けやすい この3組だけ
       var SIMILAR_PAIRS = [
