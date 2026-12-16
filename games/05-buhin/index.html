@@ -482,8 +482,8 @@
         paver:     { label: "hopper", names: ["hopper"],
                      hole: { shape: "rect", x: 192, y: 124, w: 112, h: 48 } },
         // ---- ここから、32台にするときに足した2台 ----
-        roadpatrol: { label: "sign", names: ["sign"],    // 屋根の表示板（支柱の下のはしは車体の内がわ）。灯り（x 144から）にはかけない
-                     hole: { shape: "rect", x: 52, y: 48, w: 88, h: 52 } },
+        roadpatrol: { label: "sign", names: ["sign", "lamp"], extra: ["glow"],    // 屋根の黄色い台と、その上の灯り
+                     hole: { shape: "rect", x: 54, y: 44, w: 106, h: 62 } },
         offroad:   { label: "tire", names: ["tire"], nth: 1, pad: 4,
                      hole: { shape: "circle", x: 212, y: 179, r: 39 } }
       };
@@ -539,7 +539,7 @@
         [["kitchencar", "taxi"]],
         // 材料の箱と、トラックの台の上の大きなもの（5組）
         ["dump", "mixer", "tanker", "wingtruck", "carrier"].map(function (id) { return ["paver", id]; }),
-        // 道路パトロールカーの表示板と、大きな板・箱・長いものの部品（7組）
+        // 道路パトロールカーの台と灯りと、大きな板・箱・長いものの部品（7組）
         ["police", "taxi", "kitchencar", "fire", "carrier", "wingtruck", "dump"].map(function (id) { return ["roadpatrol", id]; }),
         // タイヤどうし：タイヤのカードが1問に2枚出ないように（28組）
         allPairs(TIRE_IDS),
