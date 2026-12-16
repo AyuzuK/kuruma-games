@@ -480,21 +480,27 @@
         kinderbus: { label: "tire", names: ["tire"], nth: 1,
                      hole: { shape: "circle", x: 224, y: 192, r: 27 } },
         paver:     { label: "hopper", names: ["hopper"],
-                     hole: { shape: "rect", x: 192, y: 124, w: 112, h: 48 } }
+                     hole: { shape: "rect", x: 192, y: 124, w: 112, h: 48 } },
+        // ---- ここから、32台にするときに足した2台 ----
+        roadpatrol: { label: "sign", names: ["sign"],    // 屋根の表示板（支柱の下のはしは車体の内がわ）。灯り（x 144から）にはかけない
+                     hole: { shape: "rect", x: 52, y: 48, w: 88, h: 52 } },
+        offroad:   { label: "tire", names: ["tire"], nth: 1, pad: 4,
+                     hole: { shape: "circle", x: 212, y: 179, r: 39 } }
       };
-      // 出題に使う30台（はじめの12台のあとに、足した12台、そのあとに足した6台）
+      // 出題に使う32台（はじめの12台のあとに、足した12台、そのあとに足した6台と2台）
       var CAR_IDS = ["fire", "mixer", "crane", "police", "dump", "bulldozer", "shovel", "garbage",
                      "tanker", "taxi", "sports", "roller",
                      "tow", "grader", "ambulance", "bus", "doubledecker", "tractor",
                      "loader", "forklift", "wingtruck", "carrier", "mail", "shirobai",
-                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver"];
+                     "lifttruck", "kitchencar", "backhoe", "snowplow", "kinderbus", "paver",
+                     "roadpatrol", "offroad"];
 
-      // タイヤの台（足りない部品がタイヤの7台）。タイヤのカードは1問に1枚まで、丸いわくの問題には出さない
-      var TIRE_IDS = ["ambulance", "bus", "doubledecker", "tractor", "mail", "shirobai", "kinderbus"];
-      // 四角いわくの問題で、まちがい役の候補にするタイヤの台数（毎問 7台から選ぶ。出る割合を おさえるため）
+      // タイヤの台（足りない部品がタイヤの8台）。タイヤのカードは1問に1枚まで、丸いわくの問題には出さない
+      var TIRE_IDS = ["ambulance", "bus", "doubledecker", "tractor", "mail", "shirobai", "kinderbus", "offroad"];
+      // 四角いわくの問題で、まちがい役の候補にするタイヤの台数（毎問 8台から選ぶ。出る割合を おさえるため）
       var TIRE_IN_POOL = 1;
 
-      // 同じ3択に入れない組み合わせ（その「？」の場所に合いそうに見える・形が似る組）。93組。
+      // 同じ3択に入れない組み合わせ（その「？」の場所に合いそうに見える・形が似る組）。110組。
       // 図鑑の名前を、そのまま部品の名前として使う（1台に部品は1つなので）。
       // まとまりの どの2つも組にするときは、下の allPairs で作る
       function allPairs(list) {
@@ -533,9 +539,11 @@
         [["kitchencar", "taxi"]],
         // 材料の箱と、トラックの台の上の大きなもの（5組）
         ["dump", "mixer", "tanker", "wingtruck", "carrier"].map(function (id) { return ["paver", id]; }),
-        // タイヤどうし：タイヤのカードが1問に2枚出ないように（21組）
+        // 道路パトロールカーの表示板と、大きな板・箱・長いものの部品（7組）
+        ["police", "taxi", "kitchencar", "fire", "carrier", "wingtruck", "dump"].map(function (id) { return ["roadpatrol", id]; }),
+        // タイヤどうし：タイヤのカードが1問に2枚出ないように（28組）
         allPairs(TIRE_IDS),
-        // タイヤ × 丸いわくに合いそうな部品（ランプ・あんどん・前のローラー）：21組
+        // タイヤ × 丸いわくに合いそうな部品（ランプ・あんどん・前のローラー）：24組
         (function () {
           var out = [];
           for (var i = 0; i < TIRE_IDS.length; i++) {
@@ -718,7 +726,7 @@
       // =====================================================
       function createQuiz(rand) {
         rand = typeof rand === "function" ? rand : Math.random;   // 乱数の関数が渡されないときは Math.random
-        var carBag = C.bag(CAR_IDS, rand);           // 30台を1回ずつ（袋）。同じくるまは続かない
+        var carBag = C.bag(CAR_IDS, rand);           // 32台を1回ずつ（袋）。同じくるまは続かない
         var placer = C.places(rand, 3);              // 正解の場所（3回続けて同じにしない）
         var prevSet = null;                          // 前の問題の3枚の組
         var recent = [];                             // 最近6問の3枚の組（出た回数を数える）
